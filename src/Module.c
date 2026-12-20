@@ -1,4 +1,5 @@
 #include "Hooks.h"
+#include "C5MLCompatibility.h"
 #include "Resync.h"
 
 typedef unsigned char Byte;
@@ -54,7 +55,7 @@ static void report(const char *event,U count){
 }
 static void dispatch(U va,void *object);
 static int coreBusy(Byte *core);
-static void updateView(Byte *state,float seconds);
+static void runUpdate(U method,Byte *state,float seconds);
 #include "Background.h"
 static void dispatch(U va,void *object){
     ((void (__thiscall *)(void *))address(va))(object);
@@ -63,39 +64,79 @@ static int coreBusy(Byte *core){
     typedef Byte (__thiscall *Busy)(void *);
     return ((Busy)field(field(core,0),0x3a4))(core)!=0;
 }
-static void updateView(Byte *state,float seconds){
-    ((void (__thiscall *)(void *,float))address(UpdateView))(state,seconds);
+static void runUpdate(U method,Byte *state,float seconds){
+    ((void (__thiscall *)(void *,float))address(method))(state,seconds);
 }
 
+// The core may be loaded after the main menu. Resolve its caller once per
+// image, only on the resync path. A foreign caller always gets stock behavior.
+static Byte *checkedCore;
+static unsigned coreReturn;
+static unsigned resolveCaller(Byte *core){
+    if(!core)return 0;
+    if(__atomic_load_n(&checkedCore,__ATOMIC_ACQUIRE)==core)
+        return __atomic_load_n(&coreReturn,__ATOMIC_ACQUIRE);
+    CivImage image;
+    unsigned result=ciLoaded(&image,core)?timerCaller(&image):0;
+    __atomic_store_n(&coreReturn,result,__ATOMIC_RELEASE);
+    __atomic_store_n(&checkedCore,core,__ATOMIC_RELEASE);
+    return result;
+}
 static int timer(C5MLCall *f){
     Byte *core=GetModuleHandleW(L"CvGameCore_Expansion2.dll");
-    if(!core || f->caller!=core+0xd57b8)return 0;
+    unsigned caller=resolveCaller(core);
+    if(!caller || f->caller!=core+caller)return 0;
     U index=__atomic_load_n(queues,__ATOMIC_ACQUIRE);
     if(index>1)return 0;
     return resyncUpdate(queues+(0xc80+index*0x800180)/4,f->args[0]);
 }
+static int assessed,timerEnabled,frameEnabled,expectsFrame;
+__declspec(dllexport) unsigned __cdecl C5MLCompatibility(void){
+    if(!assessed)return C5ML_COMPAT_UNKNOWN;
+    int resync=timerEnabled;
+    int missingBackground=(expectsFrame && !frameEnabled) || (frameEnabled && !lobby.Menu);
+    if(resync){
+        Byte *core=GetModuleHandleW(L"CvGameCore_Expansion2.dll");
+        if(core)resync=resolveCaller(core)!=0;
+        else if(missingBackground)return C5ML_COMPAT_PARTIAL;
+        else return C5ML_COMPAT_UNKNOWN;
+    }
+    if(!resync && !frameEnabled)return C5ML_COMPAT_NONE;
+    if(!resync || missingBackground)return C5ML_COMPAT_PARTIAL;
+    return C5ML_COMPAT_OK;
+}
 __declspec(dllexport) const C5MLHooks *C5MLBindHooks(const C5MLHookService *s){
     static C5MLHook hooks[2];
-    static C5MLHooks set={sizeof set,C5ML_HOOK_ABI,1,hooks,0};
-    static const struct {Byte digest[32];struct {U slot,method,queues;} rva;} builds[]={
-        // Steam 1.0.3.279 DX9 and DX10/11, respectively.
-        {{0x2B,0x94,0x44,0xC8,0x84,0x77,0x71,0x7A,0x19,0xB3,0xCE,0x91,0xDB,0x67,0x98,0x69,0xEB,0xB5,0x2D,0x15,0x29,0xF0,0x0A,0x68,0x49,0x17,0x9B,0x3E,0xA9,0x0D,0x8B,0xE0},{0x561bf8,0x2a3420,0x1483800}},
-        {{0xA7,0xB4,0xF5,0x20,0x48,0xBB,0x58,0x90,0xB1,0xF3,0x16,0x85,0x2F,0x1C,0x0E,0x12,0xBB,0xD6,0xE5,0xE9,0x68,0x5D,0x20,0xB1,0x67,0xFB,0xD3,0x52,0x19,0x6B,0xD5,0x86},{0x56f3a0,0x273890,0x1493980}}
-    };
-    if(!s || s->size!=sizeof *s || s->abi!=C5ML_HOOK_ABI || !s->image || !s->matchesExe || queues)return 0;
+    static C5MLHooks set={sizeof set,C5ML_HOOK_ABI,0,hooks,0};
+    if(!s || s->size!=sizeof *s || s->abi!=C5ML_HOOK_ABI || !s->image || queues)return 0;
     Byte *game=s->image;
-    for(U i=0;i<sizeof builds/sizeof *builds;i++){
-        if(!s->matchesExe(builds[i].digest))continue;
-        if(i==0){
-            exe=game;
-            hooks[1]=(C5MLHook){C5ML_AFTER_INT0,(void **)address(FrameSlot),address(FrameMethod),afterFrame};
-            set.count=2;
-        }
-        hooks[0]=(C5MLHook){C5ML_VOID_WORD,(void **)(game+builds[i].rva.slot),game+builds[i].rva.method,timer};
-        queues=(U *)(game+builds[i].rva.queues);
-        return &set;
+    CivImage image;
+    if(!ciLoaded(&image,game))return 0;
+    TimerLayout t;
+    int resync=timerLayout(&image,&t);
+    int background=frameLayout(&image,&layout);
+    Byte *core=GetModuleHandleW(L"CvGameCore_Expansion2.dll");
+    if(resync && core && !resolveCaller(core))resync=0;
+    assessed=1;
+    // The minimized-window workaround is only needed by the DX9 executable.
+    expectsFrame=game==GetModuleHandleW(L"CivilizationV.exe");
+    if(resync && background && t.queues!=layout.queues)return 0;
+    timerEnabled=resync;frameEnabled=background;
+    if(resync){
+        hooks[set.count++]=(C5MLHook){C5ML_VOID_WORD,(void **)(game+t.slot),game+t.method,timer};
     }
-    return 0;
+    if(background){
+        if(!lobbyLayout(&image,&layout,&lobby))lobby.Menu=0;
+        exe=game;
+        hooks[set.count++]=(C5MLHook){C5ML_AFTER_INT0,(void **)address(layout.FrameSlot),address(layout.FrameMethod),afterFrame};
+    }
+    if(!set.count)return 0;
+    queues=(U *)(game+(resync?t.queues:layout.queues));
+    if(game==GetModuleHandleW(0)){
+        report("compatible paths (1 resync, 2 background)",resync+2*background);
+        if(background)report("dx9 lobby background available",lobby.Menu!=0);
+    }
+    return &set;
 }
 
 typedef struct lua_State VM;
@@ -109,7 +150,7 @@ static int canToggle(VM *L){
     return 1;
 }
 __declspec(dllexport) int luaopen_Civ5NetSystemFixes(VM *L){
-    // Older loaders cannot bind the timer. Never report a working fix there.
+    // The loader must have bound at least one supported feature.
     if(!queues)return 0;
     lua_createtable(L,0,1);
     lua_pushcclosure(L,canToggle,0);

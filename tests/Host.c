@@ -2,6 +2,7 @@
 #include "Paths.h"
 #include "ModuleRuntime.h"
 #include "Hooks.h"
+#include "C5MLCompatibility.h"
 static int c5mlValidTarget(const C5MLHook *h){return *h->entry==h->original;}
 static int c5mlExchange(void **p,void *from,void *to){
     return __atomic_compare_exchange_n(p,&from,to,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);
@@ -19,8 +20,6 @@ static unsigned char image[0x2600000] __attribute__((aligned(16)));
 static U *const indexWord=(U *)(image+0x1483800);
 static U *const buffer=(U *)(image+0x1484480);
 static unsigned char *core;
-static U dx=9;
-static int match(const unsigned char hash[32]){return hash[0]==(dx==9?0x2b:0xa7);}
 static int send(unsigned bits){
     C5MLCall f={0,core+0xd57b8,{bits,0,0},0};
     return c5mlInvoke(routes,&f);
@@ -29,13 +28,22 @@ static int stop(VM *L){(void)L;return 0;}
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
 #define SEND(bits) CHECK(send((bits))==1)
 int backgroundTest(void);
+static int reportIs(void *dll,unsigned code){
+    C5MLCompatibilityFn report=(C5MLCompatibilityFn)GetProcAddress(dll,"C5MLCompatibility");
+    return report && report()==code;
+}
 static int exercise(VM *L){
     int check=backgroundTest();
     if(check)return 1000+check;
     C5MLRecipient stale={0};
     core=LoadLibraryW(TEST_CORE);
     CHECK(core);
-    const C5MLHookService svc={sizeof svc,C5ML_HOOK_ABI,image,match};
+    const C5MLHookService svc={sizeof svc,C5ML_HOOK_ABI,image,0};
+    void *release=LoadLibraryW(RELEASE_PATH);
+    CHECK(release);
+    C5MLBindHooksFn verify=(C5MLBindHooksFn)GetProcAddress(release,"C5MLBindHooks");
+    CHECK(verify && !verify(&svc) && FreeLibrary(release));
+    image[0]=9;
     void **slot=(void **)(image+0x561bf8);
     *slot=image+0x2a3420;
     void **frame=(void **)(image+0x531204);
@@ -45,9 +53,10 @@ static int exercise(VM *L){
         CHECK(dll);
         Function init=(Function)GetProcAddress(dll,"luaopen_Civ5NetSystemFixes");
         C5MLBindHooksFn bind=(C5MLBindHooksFn)GetProcAddress(dll,"C5MLBindHooks");
-        CHECK(bind && init && !bind(0));
+        CHECK(bind && init && !bind(0) && reportIs(dll,C5ML_COMPAT_UNKNOWN));
         CHECK(!c5mlInitVM(&rt,L,init,stop)); // no service
         const C5MLHooks *hooks=bind(&svc);
+        CHECK(reportIs(dll,C5ML_COMPAT_OK));
         CHECK(hooks && hooks->items[0].entry==slot);
         CHECK(hooks->count==2 && hooks->items[1].entry==frame && hooks->items[1].shape==C5ML_AFTER_INT0);
         *frame=0;
@@ -104,12 +113,37 @@ static int exercise(VM *L){
         CHECK(!send(100));
         lua_settop(L,0);
     }
-    dx=11;
+    image[0]=11;
     void *dll=LoadLibraryW(MODULE_PATH);
     CHECK(dll);
     C5MLBindHooksFn bind=(C5MLBindHooksFn)GetProcAddress(dll,"C5MLBindHooks");
     const C5MLHooks *h=bind(&svc);
+    CHECK(reportIs(dll,C5ML_COMPAT_OK));
     CHECK(h && h->count==1 && h->items[0].entry==(void**)(image+0x56f3a0));
+    CHECK(FreeLibrary(dll));
+    image[0]=8; // Only the lobby path changed. Both hooks must survive.
+    dll=LoadLibraryW(MODULE_PATH);
+    CHECK(dll);
+    bind=(C5MLBindHooksFn)GetProcAddress(dll,"C5MLBindHooks");
+    CHECK(bind);
+    h=bind(&svc);
+    CHECK(reportIs(dll,C5ML_COMPAT_PARTIAL));
+    CHECK(h && h->count==2 && h->items[0].entry==slot && h->items[1].entry==frame);
+    CHECK(FreeLibrary(dll));
+    image[0]=1;
+    dll=LoadLibraryW(MODULE_PATH);
+    CHECK(dll);
+    bind=(C5MLBindHooksFn)GetProcAddress(dll,"C5MLBindHooks");
+    CHECK(bind);
+    h=bind(&svc);
+    CHECK(reportIs(dll,C5ML_COMPAT_PARTIAL));
+    CHECK(h && h->count==1 && h->items[0].entry==frame && h->items[0].shape==C5ML_AFTER_INT0);
+    CHECK(FreeLibrary(dll));
+    image[0]=0;
+    dll=LoadLibraryW(MODULE_PATH);
+    CHECK(dll);
+    bind=(C5MLBindHooksFn)GetProcAddress(dll,"C5MLBindHooks");
+    CHECK(bind && !bind(&svc) && reportIs(dll,C5ML_COMPAT_NONE));
     CHECK(FreeLibrary(dll));
     CHECK(FreeLibrary(core));
     return 0;

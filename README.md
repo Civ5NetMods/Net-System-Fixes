@@ -13,11 +13,11 @@ A collection of system-level fixes and improvements for Civilization V multiplay
 ### Что исправляет мод
 
 - Исправляет зависание игры у хоста при рассинхронизации сетевой партии.
-- **Сворачивание игры (только DX9).** Раньше при сворачивании <ins><strong>ВАМИ</strong></ins> полноэкранной игры остальные игроки не могли ходить. Теперь они могут делать ходы как обычно, пока игра у вас свёрнута. Исправление действует только на вашем компьютере. В DX10/11 эта проблема не возникает, поэтому отдельное исправление не требуется.
+- **Сворачивание игры (только DX9).** Когда <ins><strong>ВЫ</strong></ins> сворачиваете полноэкранную игру, остальные игроки могут продолжать ходить. Если вы хост, к вашему лобби можно подключаться, писать в чат, выбирать нацию и отмечать готовность, пока игра свёрнута. В DX10/11 эта проблема не возникает, поэтому отдельное исправление не требуется.
 
 ### Установка
 
-Требуются Windows, Steam-версия Civilization V с Brave New World 1.0.3.279, оригинальная библиотека GameCore и Net Mod Loader 0.9.8 или новее.
+Требуются Windows, Steam-версия Civilization V с Brave New World, оригинальная библиотека GameCore и Net Mod Loader 0.9.8 или новее.
 
 1. Если у вас ещё нет Net Mod Loader, установите его по [инструкции](https://github.com/Civ5NetMods/Net-Mod-Loader/blob/main/docs/GUIDE.ru.md).
 2. Запустите Civilization V. В главном меню игры выберите **«Сетевые модификации»** и обновите список.
@@ -38,11 +38,11 @@ A collection of system-level fixes and improvements for Civilization V multiplay
 ### What the mod fixes
 
 - Fixes a freeze on the host’s PC when a multiplayer game goes out of sync.
-- **Minimizing the game (DX9 only).** Previously, when <ins><strong>YOU</strong></ins> minimized the game in fullscreen mode, other players couldn’t take their turns. They can now play as usual while your game is minimized. This fix applies only to your PC. DX10/11 does not have this issue, so no fix is needed there.
+- **Minimizing the game (DX9 only).** When <ins><strong>YOU</strong></ins> minimize the fullscreen game, other players can still take their turns. If you host a lobby, players can join, chat, choose a civilization and mark themselves ready while your game is minimized. DX10/11 does not have this issue, so no fix is needed there.
 
 ### Installation
 
-Requires Windows, Civilization V with Brave New World 1.0.3.279 on Steam, the original GameCore DLL and Net Mod Loader 0.9.8 or later.
+Requires Windows, Civilization V with Brave New World on Steam, the original GameCore DLL and Net Mod Loader 0.9.8 or later.
 
 1. If you don’t have Net Mod Loader yet, follow the [installation guide](https://github.com/Civ5NetMods/Net-Mod-Loader/blob/main/docs/GUIDE.en.md).
 2. Start Civilization V. Select **Multiplayer Mods** from the main menu and refresh the list.

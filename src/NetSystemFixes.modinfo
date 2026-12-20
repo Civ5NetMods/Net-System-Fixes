@@ -3,8 +3,8 @@
   <Properties>
     <Name>Net System Fixes</Name>
     <Civ5NetMods>1</Civ5NetMods>
-    <ModuleVersion>2</ModuleVersion>
-    <ReleaseVersion>0.2.0</ReleaseVersion>
+    <ModuleVersion>5</ModuleVersion>
+    <ReleaseVersion>0.2.3</ReleaseVersion>
     <Teaser>Исправления для сетевой игры / Multiplayer stability fixes</Teaser>
     <Description>Набор системных исправлений и улучшений для сетевой игры в Civilization V. Работает через Net Mod Loader. / A collection of system-level fixes and improvements for Civilization V multiplayer. Powered by Net Mod Loader.</Description>
     <Authors>spirit-of-wars (Civ5NetMods)</Authors>

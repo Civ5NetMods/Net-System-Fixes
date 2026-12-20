@@ -5,25 +5,33 @@ typedef unsigned U;
 typedef unsigned char Byte;
 static U now,steps,checks,trace,logged;
 static int lost,busy,disconnect;
-static Byte memory[0x5800000],app[0x1500],view[0x200],net[16];
+static Byte memory[0x5800000],app[0x1500],view[0x200],net[16],menu[8],ui[8];
 static U *queues;
 static U tickMs(void){return now;}
 static int lostInBackground(Byte *device){++checks;return device && lost;}
 static void report(const char *event,U n){(void)event;logged=n;}
 static int coreBusy(Byte *core){return core && busy;}
 static void dispatch(U va,void *object);
-static void updateView(Byte *state,float delta);
+static void runUpdate(U method,Byte *state,float delta);
 #include "../src/Background.h"
 static C5MLCall call={app,0,{0},1};
 static void dispatch(U va,void *object){
-    U code=va==Prepare && object==app?1:va==DrainFirst && object==address(FirstQueue)?2:
-        va==DrainCore && object==address(CoreQueue)?3:va==DrainView && object==address(ViewQueue)?4:
-        va==DrainEvents && object==queues?5:9;
+    U code=va==layout.Prepare && object==app?1:va==layout.DrainFirst && object==address(layout.FirstQueue)?2:
+        va==layout.DrainCore && object==address(layout.CoreQueue)?3:va==layout.DrainView && object==address(layout.ViewQueue)?4:
+        va==layout.DrainEvents && object==queues?5:9;
     trace=trace*10+code;
-    if(code==5 && disconnect)*(Byte **)(app+0x6f0)=0;
+    if(code==5 && disconnect==1)*(Byte **)(app+0x6f0)=0;
 }
-static void updateView(Byte *state,float delta){
-    trace=trace*10+(state==view && delta>0.049f?6:9);
+static void runUpdate(U method,Byte *state,float delta){
+    U code=method==layout.UpdateView && state==view?6:
+        method==lobby.UpdateMenu && state==menu?7:method==lobby.UpdateUI && state==ui?8:9;
+    trace=trace*10+(delta>0.049f?code:9);
+    if(code==7){
+        if(disconnect==2)*(Byte **)net=0;
+        if(disconnect==3)*(Byte **)(app+0x6f4)=view;
+        if(disconnect==4)*(Byte **)address(lobby.UI)=view;
+        if(disconnect==5)*(Byte **)net=view;
+    }
     ++steps;
     afterFrame(&call); // Reentry is ignored.
 }
@@ -31,33 +39,56 @@ static void updateView(Byte *state,float delta){
 static void tick(U ms){now+=ms;trace=0;afterFrame(&call);}
 int backgroundTest(void){
     exe=memory;
-    queues=wordAt(0x1883800);
-    *(Byte **)address(App)=app;
-    *(Byte **)address(Network)=net;
-    *(Byte **)address(NetProxy)=net;
-    *(Byte **)address(Clock)=net;
-    *(Byte **)address(Device)=net;
+    layout.FrameSlot=0x531204;
+    layout.FrameMethod=0xd0a20;
+    layout.App=0x739238;
+    layout.Device=0x286d2a0;
+    layout.GameView=0x541518;
+    layout.Network=0x2861084;
+    layout.NetProxy=0x5783504;
+    layout.Clock=0x578350c;
+    layout.LastFrame=0x73a2e0;
+    layout.TimeLow=0x73a2d8;
+    layout.TimeHigh=0x73a2dc;
+    layout.PublicLow=0x2485320;
+    layout.PublicHigh=0x2485324;
+    layout.Playback=0x2485330;
+    layout.Prepare=0xc9c60;
+    layout.FirstQueue=0x2485380;
+    layout.DrainFirst=0xcde50;
+    layout.CoreQueue=0x2485600;
+    layout.DrainCore=0xced50;
+    layout.ViewQueue=0x2484880;
+    layout.DrainView=0xcda10;
+    layout.DrainEvents=0xc7710;
+    layout.UpdateView=0x100380;
+    queues=wordAt(0x1483800);
+    *(Byte **)address(layout.App)=app;
+    *(Byte **)address(layout.Network)=net;
+    *(Byte **)address(layout.NetProxy)=net;
+    *(Byte **)address(layout.Clock)=net;
+    *(Byte **)address(layout.Device)=net;
     *(Byte **)net=net;
     *(Byte **)(net+8)=net;
     *(Byte **)(app+0x6f0)=view;
     *(Byte **)(app+0x1460)=net;
-    *(Byte **)view=address(GameView);
+    *(Byte **)view=address(layout.GameView);
     view[0x1c0]=1;
     U *q=queues+0xc80/4;
     CHECK(resyncUpdate(q,3));
-    *wordAt(TimeLow)=0xffffffffu;
+    *wordAt(layout.TimeLow)=0xffffffffu;
     tick(0);
     tick(50);
     CHECK(!steps && checks==1);
     lost=1;
-    *wordAt(LastFrame)=100; // stock frame ran
+    *wordAt(layout.LastFrame)=100; // stock frame ran
     tick(50);
     CHECK(!steps && checks==1);
     tick(49);
     CHECK(!steps);
     tick(1);
     CHECK(steps==1 && logged==1 && trace==123456);
-    CHECK(*wordAt(PublicLow)==49 && *wordAt(TimeHigh)==1 && *wordAt(PublicHigh)==1);
+    CHECK(*wordAt(layout.PublicLow)==49 && *wordAt(layout.TimeHigh)==1 && *wordAt(layout.PublicHigh)==1);
     CHECK(q[0]==256 && q[33]==NSP_TIMER && q[65]==2 && q[68]==150);
     busy=1;tick(50);
     CHECK(steps==2 && trace==12456);
@@ -78,10 +109,46 @@ int backgroundTest(void){
     disconnect=0;call.result=0;tick(50);CHECK(!trace);
     call.result=1;
     now=0xfffffff0;
-    *wordAt(LastFrame)=now;
+    *wordAt(layout.LastFrame)=now;
     tick(0);
-    tick(50);CHECK(steps==4 && *wordAt(LastFrame)==34);
+    tick(50);CHECK(steps==4 && *wordAt(layout.LastFrame)==34);
     for(U i=0;i<6000;i++)tick(1);
     CHECK(steps==124);
+    // Enter an empty lobby, with no loaded match and no GameView fields.
+    lost=0;tick(50);
+    lobby=(LobbyLayout){0x541f1c,0x104880,0x28491dc,0x2b09f0};
+    *(Byte **)menu=address(lobby.Menu);
+    *(Byte **)(app+0x6f0)=menu;
+    *(Byte **)(app+0x1460)=0;
+    *(Byte **)(net+8)=0;
+    q[0]=0;
+    lost=1;tick(50);CHECK(!trace); // no UI
+    *(Byte **)address(lobby.UI)=ui;
+    *(Byte **)net=0;tick(50);CHECK(!trace); // offline menu
+    *(Byte **)net=net;
+    *(Byte **)menu=view;tick(50);CHECK(!trace); // other front-end state
+    *(Byte **)menu=address(lobby.Menu);
+    tick(50);CHECK(trace==124578 && logged==1 && q[0]==128 && q[33]==2);
+    tick(49);CHECK(!trace);
+    tick(1);CHECK(trace==124578 && q[0]==256);
+    *(Byte **)(app+0x1460)=net;
+    *(Byte **)(net+8)=net;
+    tick(50);CHECK(trace==1234578);
+    busy=1;tick(50);CHECK(trace==124578);
+    busy=0;
+    *wordAt(layout.LastFrame)=now+50;
+    tick(50);CHECK(!trace); // no duplicate when stock frame advances
+    disconnect=1;tick(50);CHECK(trace==12345);
+    *(Byte **)(app+0x6f0)=menu;
+    for(disconnect=2;disconnect<=5;disconnect++){
+        tick(50);CHECK(trace==123457);
+        *(Byte **)net=net;
+        *(Byte **)(app+0x6f4)=0;
+        *(Byte **)address(lobby.UI)=ui;
+    }
+    disconnect=0;
+    lost=0;tick(50);CHECK(!trace);
+    lost=1;lobby.Menu=0;tick(50);CHECK(!trace);
+    *(Byte **)(app+0x6f0)=view;tick(50);CHECK(trace==123456);
     return 0;
 }

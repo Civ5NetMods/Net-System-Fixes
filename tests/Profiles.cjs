@@ -1,68 +1,53 @@
-// Read-only PE checks, including the actual instructions that choose the queue.
-const fs=require('node:fs');
 const path=require('node:path');
 const assert=require('node:assert/strict');
-const {createHash}=require('node:crypto');
-const [game,original]=process.argv.slice(2);
-const source=fs.readFileSync(path.join(__dirname,'../src/Module.c'),'utf8');
-const builds=source;
-const hashes=Array.from(builds.matchAll(/\{\{((?:0x[\dA-F]{2},?){32})\}/gi),m=>Buffer.from(m[1].split(',').map(Number)).toString('hex'));
-const profiles=Array.from(source.matchAll(/\{(0x\w+),(0x\w+),(0x\w+)\}/g),m=>m.slice(1).map(Number));
-assert.equal(profiles.length,2);
-function image(file,expected){
-    const b=fs.readFileSync(file);
-    assert.equal(createHash('sha256').update(b).digest('hex'),expected,file);
-    const u=i=>b.readUInt32LE(i),pe=u(60),base=u(pe+52);
-    assert.equal(b.readUInt16LE(pe+4),0x14c);
-    function offset(rva){
-        for(let i=0,s=pe+24+b.readUInt16LE(pe+20);i<b.readUInt16LE(pe+6);i++,s+=40){
-            const d=rva-u(s+12);
-            if(d>=0 && d<u(s+16))return u(s+20)+d;
+const fs=require('node:fs');
+const override=process.argv[3];
+const original=override && /\.dll$/i.test(override)?override:null;
+const loader=(override && !original)?override:['Net-Mod-Loader','civ5-mod-loader']
+    .map(name=>path.resolve(__dirname,'../..',name)).find(dir=>fs.existsSync(path.join(dir,'tests/LayoutDriver.cjs')));
+assert(loader,'Pass the loader source directory after the game directory');
+const {view,flip,driver}=require(path.resolve(loader,'tests/LayoutDriver.cjs'));
+const check=driver(__dirname);
+const game=process.argv[2];
+const frame=[0x531204,0xd0a20,0x739238,0x286d2a0,0x541518,0x2861084,0x5783504,0x578350c,0x73a2e0,0x73a2d8,
+    0x73a2dc,0x2485320,0x2485324,0x2485330,0xc9c60,0x2485380,0xcde50,0x2485600,0xced50,0x2484880,0xcda10,0xc7710,0x100380,0x1483800];
+for(const [name,slot,method,queues,reserve] of [
+    ['CivilizationV.exe',0x561bf8,0x2a3420,0x1483800,0x298970],
+    ['CivilizationV_DX11.exe',0x56f3a0,0x273890,0x1493980,0x268c10],
+    ['CivilizationV_Tablet.exe',0x571478,0x274350,0x1496980,null]]){
+    const file=path.join(game,name),b=view(file),result=check(b);
+    assert.deepEqual(result.slice(0,3),[slot,method,queues]);
+    if(name=='CivilizationV.exe'){
+        assert.deepEqual(result.slice(4,4+frame.length),frame);
+        assert.deepEqual(result.slice(28,32),[0x541f1c,0x104880,0x28491dc,0x2b09f0]);
+        for(const i of [0xd0c23,0xd0c23+37,0x104880,0x104880+15,0x104750+2,0x2b09f0+187,0x2b09f0+469]){
+            const changed=check(flip(b,i));
+            assert.equal(changed[28],0);
+            assert.deepEqual(changed.slice(0,28),result.slice(0,28));
         }
-        throw Error('RVA outside file '+rva.toString(16));
-    }
-    const check=(i,code)=>assert.equal(b.toString('hex',i,i+code.length/2),code);
-    return {b,base,offset,u,check};
-}
-for(const [i,name] of ['CivilizationV.exe','CivilizationV_DX11.exe'].entries()){
-    const {b,base,offset,u,check}=image(path.join(game,name),hashes[i]);
-    if(!i){
-        const header=fs.readFileSync(path.join(__dirname,'../src/Background.h'),'utf8');
-        const va=Object.fromEntries(Array.from(header.matchAll(/(\w+)=(0x[\da-f]+)/gi),m=>[m[1],Number(m[2])]));
-        const at=n=>offset(n-base);
-        assert.equal(u(at(va.FrameSlot)),va.FrameMethod);
-        assert.equal(u(at(va.GameView+12)),va.UpdateView);
-        check(at(va.FrameMethod),'5156578bf1');
-        check(at(0x4d0a58),'83f8027518');
-        check(at(0x849fc0),'a1');
-        assert.equal(u(at(0x849fc1)),va.Device);
-        assert.equal(u(at(0x4d0b0a)),va.LastFrame);
-        for(const [a,fn] of [[0x4d0b3b,'Prepare'],[0x4d0b93,'DrainFirst'],[0x4d0be0,'DrainCore'],
-            [0x4d0c14,'DrainView'],[0x4d0c1e,'DrainEvents']]){
-            check(at(a),'e8');
-            assert.equal(a+5+b.readInt32LE(at(a)+1),va[fn]);
+        const ambiguous=Buffer.from(b);
+        b.copy(ambiguous,0x541f30,0x541f28,0x541f2c);
+        assert.equal(check(ambiguous)[28],0);
+        for(const i of [0xd0a58,0x449fc0,0x100380,0xc7710,0x531204]){
+            const changed=check(flip(b,i));
+            assert.equal(changed[4],0);assert.equal(changed[0],slot);
         }
-        check(at(0x50096f),'c20400');
-        console.log('PASS DX9 frame slot, device-lost branch, clock, event pumps and GameView update');
+    }else assert.equal(result[4],0);
+    assert.deepEqual(check(flip(b,0x1900)),result);
+    assert.deepEqual(check(view(file,4096)),result.map(x=>x?x+4096:0));
+    const update=method+8+b.readInt32LE(method+4);
+    const producer=update+5+b.readInt32LE(update+1);
+    if(reserve)assert.equal(producer,reserve);
+    for(const i of [slot,method,producer+68,producer+13]){
+        const changed=check(flip(b,i));
+        assert.equal(changed[0],0);assert.equal(changed[4],result[4]);
     }
-    const [slot,method,queues]=profiles[i];
-    assert.equal(u(offset(slot)),base+method);
-    const thunk=offset(method);
-    check(thunk,'83e904e9');
-    const update=offset(method+8+b.readInt32LE(thunk+4));
-    check(update,'e8');
-    check(update+5,'f30f10442404f30f1100c20400');
-    const reserve=update+5+b.readInt32LE(update+1);
-    check(reserve,'a1');
-    assert.equal(u(reserve+1),base+queues);
-    check(reserve+5,'69c0800180005605');
-    assert.equal(u(reserve+13),base+queues+0xc80);
-    check(reserve+17,'8bb00001800083e60169f68000400003f06880000000');
-    check(reserve+60,'c70080000000c74004ab000000');
-    console.log('PASS',name,'vtable, calling convention, queue, record size and type');
+    const duplicate=Buffer.from(b);b.copy(duplicate,slot+4,slot,slot+4);
+    assert.equal(check(duplicate)[0],0);
+    console.log('PASS',name,'timer, frame, lobby, unrelated edits, relocation, ambiguity and independent failures');
 }
-const {offset,check}=image(original || path.join(game,'Assets/DLC/Expansion2/CvGameCore_Expansion2.dll'),
-    'ee97e23b0b9502451881511a13fd3ff6fd8800bcc6cb0bab9ae4c08a6c0403a3');
-const call=Number(source.match(/core\+(0x[0-9a-f]+)/i)[1])-12;
-check(offset(call),'8b138b82700100008bcbffd0');
-console.log('PASS original BNW timer call');
+const core=original || path.join(game,'Assets/DLC/Expansion2/CvGameCore_Expansion2.dll');
+assert.equal(check(view(core))[3],0xd57b8);
+assert.equal(check(view(core,4096))[3],0xd67b8);
+assert.equal(check(flip(view(core),0xd57b6))[3],0);
+console.log('PASS moved and changed GameCore timer caller');

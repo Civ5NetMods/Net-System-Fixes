@@ -13,7 +13,12 @@ $out=[IO.Path]::GetFullPath("$PSScriptRoot\..\out\$flavor")
 $dll=(Get-Item -LiteralPath "$out\package\Net System Fixes (v 1)\Civ5NetSystemFixes.dll").FullName
 Push-Location $out
 try{
- ('#define MODULE_PATH L"'+$dll.Replace('\','\\')+'"')|Set-Content Paths.h -Encoding UTF8
+ ('#define RELEASE_PATH L"'+$dll.Replace('\','\\')+'"')|Set-Content Paths.h -Encoding UTF8
+ "#define MODULE_PATH L`"$($out.Replace('\','\\'))\\PolicyFixture.dll`"" | Add-Content Paths.h -Encoding UTF8
+ & "$LLVM\clang.exe" --target=i686-pc-windows-msvc -std=c11 -O2 -ffreestanding -Wall -Wextra -Werror -I "$Loader\src" -c "$PSScriptRoot\PolicyFixture.c" -o PolicyFixture.o
+ if($LASTEXITCODE){throw 'Compile isolated policy fixture'}
+ & "$LLVM\ld.lld.exe" -flavor link /dll /noentry /machine:x86 /nodefaultlib /out:PolicyFixture.dll PolicyFixture.o Lua.lib Kernel.lib User.lib Shell.lib
+ if($LASTEXITCODE){throw 'Link policy fixture'}
  # A data-only test library provides a distinct base for the simulated caller.
  "#define TEST_CORE L`"$($out.Replace('\','\\'))\\fixture\\CvGameCore_Expansion2.dll`"" | Add-Content Paths.h -Encoding UTF8
  [void][IO.Directory]::CreateDirectory("$out\fixture")
@@ -39,6 +44,6 @@ try{
  $result=[PathVM]::Check("local f=assert(package.loadlib([[$out\TestHost.dll]],'test'));return tostring(f())")
  if([int]$result -gt 1000){throw "Check failed at Background.c line $([int]$result-1000)"}
  if($result -ne '0'){throw "Check failed at Host.c line $result"}
- 'PASS DX9 background frame cadence, queues, disconnect, clock wrap, busy core, DX11 timer only'
+ 'PASS DX9 background frame cadence, queues, disconnect, clock wrap, busy core, independent frame and timer bindings'
  'PASS 12 load/unload cycles, 1.2M timer updates, reset, ordering, generations, capacity, malformed offsets, active and stale callbacks'
 }finally{Pop-Location}

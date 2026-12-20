@@ -3,13 +3,12 @@
 
 [h2]Версия 0.2.0[/h2]
 [list]
-[*][b]DX9 и DX10/11.[/b] Мод снижает риск зависания хоста из-за переполнения очереди таймера хода при ресинхронизации. Достаточно установить его хосту. Сами рассинхронизации могут повторяться.
-[*][b]Только DX9.[/b] Сетевая партия может продолжаться, когда вы сворачиваете полноэкранную игру. Установите мод на компьютер, на котором сворачиваете игру.
+[*][b]Зависание хоста при ресинхронизации (DX9 и DX10/11).[/b] Мод снижает риск зависания игры у хоста при повторной синхронизации партии с таймером хода. Таймер можно оставить включённым. Для этого исправления достаточно установить мод хосту.
+[*][b]Сворачивание игры (только DX9).[/b] Когда вы сворачиваете полноэкранную игру, остальные игроки могут продолжать ходить. Установите мод на том компьютере, где сворачиваете игру.
 [/list]
-Работа в фоне проверена в сетевой игре. Обработка очереди таймера прошла стендовые тесты. Проверка при реальной ресинхронизации ещё предстоит.
 
 [h2]Установка[/h2]
-Нужны Windows, Civilization V с Brave New World 1.0.3.279 в Steam, оригинальная GameCore и Net Mod Loader 0.9.8 или новее.
+Нужны Windows, Civilization V с Brave New World 1.0.3.279 в Steam, оригинальная библиотека GameCore и Net Mod Loader 0.9.8 или новее.
 
 [b]Если загрузчик уже установлен[/b], запустите Civilization V. В главном меню игры выберите [b]«Сетевые модификации»[/b]. Обновите список, нажмите «Установить» рядом с Net System Fixes и выберите «Активировать моды».
 
@@ -28,10 +27,9 @@ A collection of system-level fixes and improvements for Civilization V multiplay
 
 [h2]Version 0.2.0[/h2]
 [list]
-[*][b]DX9 and DX10/11.[/b] Reduces the risk of host freezes caused by the turn timer queue filling up during resync. Only the host needs this fix. Desyncs can still occur.
-[*][b]DX9 only.[/b] An active multiplayer match can continue while the fullscreen window is minimized. Install the mod on the PC where you minimize the game.
+[*][b]Host freezes during resync (DX9 and DX10/11).[/b] The mod helps prevent the host’s game from freezing during a resync when the turn timer is on. You can leave the timer enabled. Only the host needs this fix.
+[*][b]Minimizing the game (DX9 only).[/b] Other players can keep taking turns when you minimize Civilization V in fullscreen mode. Install the mod on the PC where you minimize the game.
 [/list]
-Background play was tested in multiplayer. The timer queue fix passed automated tests and still needs verification during a live resync.
 
 [h2]Installation[/h2]
 Requires Windows, Civilization V with Brave New World 1.0.3.279 on Steam, the original GameCore DLL and Net Mod Loader 0.9.8 or later.

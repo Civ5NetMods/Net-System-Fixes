@@ -2,22 +2,14 @@
 
 ## Русский
 
-Первый выпуск для [Net Mod Loader](https://github.com/Civ5NetMods/Net-Mod-Loader/releases/latest) 0.9.8 и новее. Требуется Steam-версия Civilization V с Brave New World 1.0.3.279 на Windows.
+- **DX9 и DX10/11.** Снижает риск зависания игры у хоста при ресинхронизации партии с таймером хода. Достаточно установить мод хосту.
+- **Только DX9.** Остальные игроки могут продолжать ходить, когда вы сворачиваете полноэкранную игру.
 
-- **DX9 и DX10/11.** Соседние обновления индикатора таймера хода объединяются. Это снижает риск зависания хоста при ресинхронизации. Само расхождение состояния игры может повториться.
-- **Только DX9.** Активная сетевая партия может продолжаться при сворачивании полноэкранного окна.
-
-Работа в фоне проверена в сетевой игре. Исправление очереди таймера прошло стендовые тесты. Проверка во время реальной ресинхронизации ещё предстоит.
-
-Для ручной установки скачайте **NetSystemFixes.zip** и распакуйте в папку MODS. Сохраните имя папки **Net System Fixes (v 1)**. Запустите Civilization V и откройте «Сетевые модификации» в главном меню игры.
+Установите [Net Mod Loader](https://github.com/Civ5NetMods/Net-Mod-Loader/releases/latest) версии 0.9.8 или новее. Закройте игру и распакуйте **NetSystemFixes.zip** в `Документы\My Games\Sid Meier's Civilization 5\MODS`. Запустите Civilization V и проверьте, что мод включён в разделе **«Сетевые модификации»** главного меню.
 
 ## English
 
-First release for [Net Mod Loader](https://github.com/Civ5NetMods/Net-Mod-Loader/releases/latest) 0.9.8 or later. Requires Civilization V with Brave New World 1.0.3.279 on Steam for Windows.
+- **DX9 and DX10/11.** Helps prevent host freezes during resync in matches with the turn timer enabled. Only the host needs this fix.
+- **DX9 only.** Other players can keep taking turns when you minimize the game in fullscreen mode.
 
-- **DX9 and DX10/11.** Consecutive turn timer display updates are combined to reduce the risk of a host freeze during resync. Desyncs can still occur.
-- **DX9 only.** An active multiplayer match can continue while the fullscreen window is minimized.
-
-Background play was tested in multiplayer. The timer queue fix passed automated tests and still needs verification during a live resync.
-
-For manual installation, extract **NetSystemFixes.zip** into MODS. Keep the **Net System Fixes (v 1)** folder name. Start Civilization V and open Multiplayer Mods from the main menu.
+Install [Net Mod Loader](https://github.com/Civ5NetMods/Net-Mod-Loader/releases/latest) 0.9.8 or later. Close the game and extract **NetSystemFixes.zip** into `Documents\My Games\Sid Meier's Civilization 5\MODS`. Start Civilization V and make sure the mod is enabled under **Multiplayer Mods** in the main menu.

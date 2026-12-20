@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Mod id="9848cb7c-623e-4887-aade-b9ec0eb61830" version="1">
+  <Properties>
+    <Name>Net System Fixes</Name>
+    <Civ5NetMods>1</Civ5NetMods>
+    <ModuleVersion>2</ModuleVersion>
+    <ReleaseVersion>0.2.0</ReleaseVersion>
+    <Teaser>Исправления для сетевой игры / Multiplayer stability fixes</Teaser>
+    <Description>Набор системных исправлений и улучшений для сетевой игры в Civilization V. Работает через Net Mod Loader. / A collection of system-level fixes and improvements for Civilization V multiplayer. Powered by Net Mod Loader.</Description>
+    <Authors>spirit-of-wars (Civ5NetMods)</Authors>
+    <AffectsSavedGames>0</AffectsSavedGames>
+    <SupportsSinglePlayer>0</SupportsSinglePlayer>
+    <SupportsMultiplayer>1</SupportsMultiplayer>
+    <SupportsHotSeat>0</SupportsHotSeat>
+    <SupportsMac>0</SupportsMac>
+  </Properties>
+  <Dependencies/><References/><Blocks/>
+  <Files>
+    <File import="0">Civ5NetSystemFixes.dll</File>
+    <File import="0">C5ML.module</File>
+  </Files>
+</Mod>

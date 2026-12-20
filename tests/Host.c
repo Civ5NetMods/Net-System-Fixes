@@ -1,0 +1,121 @@
+// Standalone x86 Lua host. No game process, Steam, or game memory.
+#include "Paths.h"
+#include "ModuleRuntime.h"
+#include "Hooks.h"
+static int c5mlValidTarget(const C5MLHook *h){return *h->entry==h->original;}
+static int c5mlExchange(void **p,void *from,void *to){
+    return __atomic_compare_exchange_n(p,&from,to,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);
+}
+#include "HookSlots.h"
+typedef unsigned U;
+__declspec(dllimport) void *__stdcall LoadLibraryW(const unsigned short *);
+__declspec(dllimport) void *__stdcall GetModuleHandleW(const unsigned short *);
+__declspec(dllimport) void *__stdcall GetProcAddress(void *,const char *);
+__declspec(dllimport) int __stdcall FreeLibrary(void *);
+int _fltused=0;
+static C5MLRuntime rt=C5ML_RUNTIME_INIT;
+static C5MLBindings bindings;
+static unsigned char image[0x2600000] __attribute__((aligned(16)));
+static U *const indexWord=(U *)(image+0x1483800);
+static U *const buffer=(U *)(image+0x1484480);
+static unsigned char *core;
+static U dx=9;
+static int match(const unsigned char hash[32]){return hash[0]==(dx==9?0x2b:0xa7);}
+static int send(unsigned bits){
+    C5MLCall f={0,core+0xd57b8,{bits,0,0},0};
+    return c5mlInvoke(routes,&f);
+}
+static int stop(VM *L){(void)L;return 0;}
+#define CHECK(x) do{if(!(x))return __LINE__;}while(0)
+#define SEND(bits) CHECK(send((bits))==1)
+int backgroundTest(void);
+static int exercise(VM *L){
+    int check=backgroundTest();
+    if(check)return 1000+check;
+    C5MLRecipient stale={0};
+    core=LoadLibraryW(TEST_CORE);
+    CHECK(core);
+    const C5MLHookService svc={sizeof svc,C5ML_HOOK_ABI,image,match};
+    void **slot=(void **)(image+0x561bf8);
+    *slot=image+0x2a3420;
+    void **frame=(void **)(image+0x531204);
+    *frame=image+0xd0a20;
+    for(int pass=0;pass<12;pass++){
+        void *dll=LoadLibraryW(MODULE_PATH);
+        CHECK(dll);
+        Function init=(Function)GetProcAddress(dll,"luaopen_Civ5NetSystemFixes");
+        C5MLBindHooksFn bind=(C5MLBindHooksFn)GetProcAddress(dll,"C5MLBindHooks");
+        CHECK(bind && init && !bind(0));
+        CHECK(!c5mlInitVM(&rt,L,init,stop)); // no service
+        const C5MLHooks *hooks=bind(&svc);
+        CHECK(hooks && hooks->items[0].entry==slot);
+        CHECK(hooks->count==2 && hooks->items[1].entry==frame && hooks->items[1].shape==C5ML_AFTER_INT0);
+        *frame=0;
+        CHECK(!c5mlAttach(&bindings,&rt.lifetime,hooks) && *slot==image+0x2a3420);
+        *frame=image+0xd0a20;
+        CHECK(c5mlAttach(&bindings,&rt.lifetime,hooks));
+        CHECK(!send(1));
+        CHECK(c5mlInitVM(&rt,L,init,stop)==2);
+        CHECK(!c5mlAcquireRecipient(stale));
+        CHECK(!c5mlAttach(&bindings,&rt.lifetime,hooks));
+        C5MLCall wrong={0};
+        CHECK(!c5mlInvoke(routes,&wrong));
+        *indexWord=2;
+        CHECK(!send(1));
+        *indexWord=0;
+        U *a=buffer,*b=a+0x400080/4;
+        a[0]=b[0]=0;
+        buffer[0x800100/4]=0;
+        for(U j=1;j<=100000;j++)SEND(j);
+        CHECK(a[0]==128 && a[32]==128 && a[33]==0xab && !a[34] && !a[35] && a[36]==100000);
+        SEND(0);
+        CHECK(a[0]==128 && !a[36]);
+        a[0]=256;a[64]=128;a[65]=0x42;a[68]=23;
+        SEND(11);
+        CHECK(a[0]==384 && a[65]==0x42 && a[68]==23 && a[100]==11);
+        buffer[0x800100/4]=1;
+        SEND(22);
+        CHECK(b[0]==128 && b[36]==22 && a[100]==11);
+        buffer[0x800100/4]=2;
+        a[0]=384; // previous generation's same tail must not be merged
+        SEND(33);
+        CHECK(a[0]==512 && a[100]==11 && a[132]==33);
+        a[0]=0x400000-128;
+        b[0]=777;
+        SEND(44);
+        SEND(55);
+        CHECK(a[0]==0x400000 && a[0x400000/4+4]==55 && b[0]==777);
+        a[0x400000/4+1]=1;
+        SEND(66);
+        CHECK(a[0]==0x400000 && a[0x400000/4+4]==55 && b[0]==777);
+        a[0]=3;SEND(77);CHECK(a[0]==3);
+        a[0]=0xffffffffu;SEND(88);CHECK(a[0]==0xffffffffu);
+        stale=c5mlRecipientAt(&routes[0].topic,0);
+        CHECK(c5mlAcquireRecipient(stale));
+        CHECK(c5mlCloseVM(&rt,rt.current,1)==C5ML_DRAINING);
+        CHECK(!send(99));
+        CHECK(!c5mlDetach(&bindings));
+        c5mlReleaseRecipient(stale);
+        CHECK(c5mlCloseVM(&rt,rt.current,1)==C5ML_CLOSED_VM);
+        CHECK(c5mlDetach(&bindings));
+        CHECK(*slot==image+0x2a3420 && *frame==image+0xd0a20);
+        CHECK(FreeLibrary(dll) && !GetModuleHandleW(MODULE_PATH));
+        c5mlReleased(&rt);
+        CHECK(!send(100));
+        lua_settop(L,0);
+    }
+    dx=11;
+    void *dll=LoadLibraryW(MODULE_PATH);
+    CHECK(dll);
+    C5MLBindHooksFn bind=(C5MLBindHooksFn)GetProcAddress(dll,"C5MLBindHooks");
+    const C5MLHooks *h=bind(&svc);
+    CHECK(h && h->count==1 && h->items[0].entry==(void**)(image+0x56f3a0));
+    CHECK(FreeLibrary(dll));
+    CHECK(FreeLibrary(core));
+    return 0;
+}
+__declspec(dllexport) int test(VM *L){
+    int result=exercise(L);
+    lua_pushinteger(L,result);
+    return 1;
+}

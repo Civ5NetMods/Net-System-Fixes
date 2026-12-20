@@ -4,15 +4,16 @@
 
 A collection of system-level fixes and improvements for Civilization V multiplayer. Powered by [Net Mod Loader](https://github.com/Civ5NetMods/Net-Mod-Loader).
 
-[Русский](#русский) · [English](#english)
+[Русский](#русский) · [English](#english) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3859486972)
 
 ## Русский
 
+**Мод работает локально. Остальным игрокам устанавливать его не нужно.**
+
 ### Что исправляет мод
 
-**Зависание хоста при ресинхронизации (DX9 и DX10/11).** Мод снижает риск зависания игры у хоста при повторной синхронизации партии с таймером хода. Таймер можно оставить включённым. Для этого исправления достаточно установить мод хосту.
-
-**Сворачивание игры (только DX9).** Когда вы сворачиваете полноэкранную игру, остальные игроки могут продолжать ходить. Установите мод на том компьютере, где сворачиваете игру.
+- Исправляет зависание игры у хоста при рассинхронизации сетевой партии.
+- **Сворачивание игры (только DX9).** Раньше при сворачивании <ins><strong>ВАМИ</strong></ins> полноэкранной игры остальные игроки не могли ходить. Теперь они могут делать ходы как обычно, пока игра у вас свёрнута. Исправление действует только на вашем компьютере. В DX10/11 эта проблема не возникает, поэтому отдельное исправление не требуется.
 
 ### Установка
 
@@ -32,11 +33,12 @@ A collection of system-level fixes and improvements for Civilization V multiplay
 
 ## English
 
+**The mod runs locally. Other players don’t need to install it.**
+
 ### What the mod fixes
 
-**Host freezes during resync (DX9 and DX10/11).** The mod helps prevent the host’s game from freezing during a resync when the turn timer is on. You can leave the timer enabled. Only the host needs this fix.
-
-**Minimizing the game (DX9 only).** Other players can keep taking turns when you minimize Civilization V in fullscreen mode. Install the mod on the PC where you minimize the game.
+- Fixes a freeze on the host’s PC when a multiplayer game goes out of sync.
+- **Minimizing the game (DX9 only).** Previously, when <ins><strong>YOU</strong></ins> minimized the game in fullscreen mode, other players couldn’t take their turns. They can now play as usual while your game is minimized. This fix applies only to your PC. DX10/11 does not have this issue, so no fix is needed there.
 
 ### Installation
 

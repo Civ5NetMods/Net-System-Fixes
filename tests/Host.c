@@ -20,9 +20,16 @@ static unsigned char image[0x2600000] __attribute__((aligned(16)));
 static U *const indexWord=(U *)(image+0x1483800);
 static U *const buffer=(U *)(image+0x1484480);
 static unsigned char *core;
+// Exercise the loader's real dispatch without calling the synthetic EXE slot.
+static int invokeTimer(C5MLCall *call){
+    C5MLBatch batch;
+    int handled=c5mlBefore(routes,call,&batch);
+    c5mlAfter(routes,call,&batch,handled);
+    return handled;
+}
 static int send(unsigned bits){
     C5MLCall f={0,core+0xd57b8,{bits,0,0},0};
-    return c5mlInvoke(routes,&f);
+    return invokeTimer(&f);
 }
 static int stop(VM *L){(void)L;return 0;}
 #define CHECK(x) do{if(!(x))return __LINE__;}while(0)
@@ -74,7 +81,7 @@ static int exercise(VM *L){
         CHECK(!c5mlAcquireRecipient(stale));
         CHECK(!c5mlAttach(&bindings,&rt.lifetime,hooks));
         C5MLCall wrong={0};
-        CHECK(!c5mlInvoke(routes,&wrong));
+        CHECK(!invokeTimer(&wrong));
         *indexWord=2;
         CHECK(!send(1));
         *indexWord=0;

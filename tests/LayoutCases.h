@@ -1,8 +1,14 @@
 #include "../src/FixLayout.h"
+#include "../src/RecoveryLayout.h"
 static void layoutCases(const CivImage *im,unsigned *out){
     TimerLayout t;FrameLayout f;
     if(timerLayout(im,&t)){out[0]=t.slot;out[1]=t.method;out[2]=t.queues;}
     out[3]=timerCaller(im);
+    RecoveryLayout rec;
+    if(recoveryLayout(im,&rec)){
+        for(unsigned i=0;i<RecHooks;i++)out[32+i]=rec.slots[i];
+        out[38]=rec.create;out[39]=rec.send;
+    }
     if(frameLayout(im,&f)){
         LobbyLayout lobby;
         __builtin_memcpy(out+4,&f,sizeof f);

@@ -13,6 +13,7 @@ A collection of system-level fixes and improvements for Civilization V multiplay
 ### Что исправляет мод
 
 - Исправляет зависание игры у хоста при рассинхронизации сетевой партии.
+- **Экспериментальный повтор ресинка у хоста.** Включается параметром `ResyncRecovery=1` в разделе `[NetSystemFixes]` файла `Документы\My Games\Sid Meier's Civilization 5\NetSystemFixes.ini`. По умолчанию выключен. Если после готовности всех участников переход остановился на одном из двух известных этапов, через пять секунд мод может запросить повторную загрузку того же снимка. Не больше одного повтора за ход. Действия после создания снимка могут потеряться.
 - **Сворачивание игры (только DX9).** Когда <ins><strong>ВЫ</strong></ins> сворачиваете полноэкранную игру, остальные игроки могут продолжать ходить. Если вы хост, к вашему лобби можно подключаться, писать в чат, выбирать нацию и отмечать готовность, пока игра свёрнута. В DX10/11 эта проблема не возникает, поэтому отдельное исправление не требуется.
 
 ### Установка
@@ -38,6 +39,7 @@ A collection of system-level fixes and improvements for Civilization V multiplay
 ### What the mod fixes
 
 - Fixes a freeze on the host’s PC when a multiplayer game goes out of sync.
+- **Experimental host resync retry.** Set `ResyncRecovery=1` under `[NetSystemFixes]` in `Documents\My Games\Sid Meier's Civilization 5\NetSystemFixes.ini` to opt in. If the transition stalls at either of two known stages for five seconds after everyone is ready, the host may request one reload of the same snapshot per turn. Actions taken after the snapshot may be lost.
 - **Minimizing the game (DX9 only).** When <ins><strong>YOU</strong></ins> minimize the fullscreen game, other players can still take their turns. If you host a lobby, players can join, chat, choose a civilization and mark themselves ready while your game is minimized. DX10/11 does not have this issue, so no fix is needed there.
 
 ### Installation

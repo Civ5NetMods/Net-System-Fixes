@@ -24,4 +24,7 @@ static unsigned fixtureCaller(const CivImage *im){return im->bytes?0xd57b8:0;}
 #define timerCaller fixtureCaller
 #define frameLayout fixtureFrame
 #define lobbyLayout fixtureLobby
+static unsigned clockValue;
+#define NSF_TEST_CLOCK clockValue
 #include "../src/Module.c"
+#include "RecoveryCases.h"

@@ -17,7 +17,11 @@ WIN void *__stdcall CreateFileW(const W *,U,U,void *,U,U,void *);
 WIN int __stdcall WriteFile(void *,const void *,U,U *,void *);
 WIN int __stdcall CloseHandle(void *);
 int _fltused=0;
+#ifndef NSF_TEST_CLOCK
 static U tickMs(void){return GetTickCount();}
+#else
+static U tickMs(void){return NSF_TEST_CLOCK;}
+#endif
 static int lostInBackground(Byte *device){
     void *active=GetActiveWindow();
     if(!device || (active && !IsIconic(active)))return 0;
@@ -27,6 +31,9 @@ static int lostInBackground(Byte *device){
     return test(device)==0x88760868u;
 }
 static void report(const char *event,U count){
+#ifdef NSF_TEST_CLOCK
+    (void)event;(void)count;
+#else
     W path[360];
     static const W suffix[]=L"\\My Games\\Sid Meier's Civilization 5\\Logs\\NetSystemFixes.log";
     if(SHGetFolderPathW(0,5,0,0,path))return;
@@ -52,11 +59,13 @@ static void report(const char *event,U count){
     U written;
     WriteFile(file,line,n,&written,0);
     CloseHandle(file);
+#endif
 }
 static void dispatch(U va,void *object);
 static int coreBusy(Byte *core);
 static void runUpdate(U method,Byte *state,float seconds);
 #include "Background.h"
+#include "HostRecovery.h"
 static void dispatch(U va,void *object){
     ((void (__thiscall *)(void *))address(va))(object);
 }
@@ -65,6 +74,11 @@ static int coreBusy(Byte *core){
     return ((Busy)field(field(core,0),0x3a4))(core)!=0;
 }
 static void runUpdate(U method,Byte *state,float seconds){
+    // The minimized DX9 path calls UpdateView directly, bypassing the slot.
+    if(recEnabled && method==rec.methods[RecFrame] && watch.active){
+        C5MLCall frame={state,0,{0},0};
+        recFrame(&frame);
+    }
     ((void (__thiscall *)(void *,float))address(method))(state,seconds);
 }
 
@@ -95,20 +109,21 @@ __declspec(dllexport) unsigned __cdecl C5MLCompatibility(void){
     if(!assessed)return C5ML_COMPAT_UNKNOWN;
     int resync=timerEnabled;
     int missingBackground=(expectsFrame && !frameEnabled) || (frameEnabled && !lobby.Menu);
+    int partial=missingBackground || (recRequested && !recEnabled);
     if(resync){
         Byte *core=GetModuleHandleW(L"CvGameCore_Expansion2.dll");
         if(core)resync=resolveCaller(core)!=0;
-        else if(missingBackground)return C5ML_COMPAT_PARTIAL;
+        else if(partial)return C5ML_COMPAT_PARTIAL;
         else return C5ML_COMPAT_UNKNOWN;
     }
-    if(!resync && !frameEnabled)return C5ML_COMPAT_NONE;
-    if(!resync || missingBackground)return C5ML_COMPAT_PARTIAL;
+    if(!resync && !frameEnabled && !recEnabled)return C5ML_COMPAT_NONE;
+    if(!resync || partial)return C5ML_COMPAT_PARTIAL;
     return C5ML_COMPAT_OK;
 }
 __declspec(dllexport) const C5MLHooks *C5MLBindHooks(const C5MLHookService *s){
-    static C5MLHook hooks[2];
+    static C5MLHook hooks[2+RecHooks];
     static C5MLHooks set={sizeof set,C5ML_HOOK_ABI,0,hooks,0};
-    if(!s || s->size!=sizeof *s || s->abi!=C5ML_HOOK_ABI || !s->image || queues)return 0;
+    if(!s || s->size!=sizeof *s || s->abi!=C5ML_HOOK_ABI || !s->image || set.count)return 0;
     Byte *game=s->image;
     CivImage image;
     if(!ciLoaded(&image,game))return 0;
@@ -130,10 +145,21 @@ __declspec(dllexport) const C5MLHooks *C5MLBindHooks(const C5MLHookService *s){
         exe=game;
         hooks[set.count++]=(C5MLHook){C5ML_AFTER_INT0,(void **)address(layout.FrameSlot),address(layout.FrameMethod),afterFrame};
     }
+    recRequested=game==GetModuleHandleW(0) && recoveryRequested();
+    if(recRequested && recoveryLayout(&image,&rec) &&
+       (!background || (layout.App==rec.app && layout.Network==rec.manager &&
+                         layout.UpdateView==rec.methods[RecFrame]))){
+        static const C5MLHandler handlers[]={recLoad,recOptions,recReady,recBarrier,recDone,recFrame};
+        exe=game;recEnabled=1;recThread=GetCurrentThreadId();
+        for(U i=0;i<RecHooks;i++)
+            hooks[set.count++]=(C5MLHook){C5ML_VOID_WORD,(void **)address(rec.slots[i]),
+                                          address(rec.methods[i]),handlers[i]};
+    }
     if(!set.count)return 0;
-    queues=(U *)(game+(resync?t.queues:layout.queues));
+    if(resync || background)queues=(U *)(game+(resync?t.queues:layout.queues));
     if(game==GetModuleHandleW(0)){
         report("compatible paths (1 resync, 2 background)",resync+2*background);
+        if(recRequested)report("host resync recovery available",recEnabled);
         if(background)report("dx9 lobby background available",lobby.Menu!=0);
     }
     return &set;
@@ -151,7 +177,7 @@ static int canToggle(VM *L){
 }
 __declspec(dllexport) int luaopen_Civ5NetSystemFixes(VM *L){
     // The loader must have bound at least one supported feature.
-    if(!queues)return 0;
+    if(!queues && !recEnabled)return 0;
     lua_createtable(L,0,1);
     lua_pushcclosure(L,canToggle,0);
     lua_setfield(L,-2,"C5MLCanToggle");

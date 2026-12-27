@@ -51,6 +51,12 @@ static int exercise(VM *L){
     for(int pass=0;pass<12;pass++){
         void *dll=LoadLibraryW(MODULE_PATH);
         CHECK(dll);
+        if(!pass){
+            int (*run)(void)=(int (*)(void))GetProcAddress(dll,"recoveryCases");
+            CHECK(run);
+            int rc=run();
+            if(rc)return 2000+rc;
+        }
         Function init=(Function)GetProcAddress(dll,"luaopen_Civ5NetSystemFixes");
         C5MLBindHooksFn bind=(C5MLBindHooksFn)GetProcAddress(dll,"C5MLBindHooks");
         CHECK(bind && init && !bind(0) && reportIs(dll,C5ML_COMPAT_UNKNOWN));

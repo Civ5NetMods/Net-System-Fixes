@@ -109,7 +109,7 @@ __declspec(dllexport) unsigned __cdecl C5MLCompatibility(void){
     if(!assessed)return C5ML_COMPAT_UNKNOWN;
     int resync=timerEnabled;
     int missingBackground=(expectsFrame && !frameEnabled) || (frameEnabled && !lobby.Menu);
-    int partial=missingBackground || (recRequested && !recEnabled);
+    int partial=missingBackground || (recRequested && !recEnabled) || (wakeWanted && !wakeEnabled);
     if(resync){
         Byte *core=GetModuleHandleW(L"CvGameCore_Expansion2.dll");
         if(core)resync=resolveCaller(core)!=0;
@@ -151,6 +151,7 @@ __declspec(dllexport) const C5MLHooks *C5MLBindHooks(const C5MLHookService *s){
                          layout.UpdateView==rec.methods[RecFrame]))){
         static const C5MLHandler handlers[]={recLoad,recOptions,recReady,recBarrier,recDone,recFrame};
         exe=game;recEnabled=1;recThread=GetCurrentThreadId();
+        wakeEnabled=wakeWanted && wakeLayout(&image,&rec,&wakePath) && wakeDispatchValid(&wakePath);
         for(U i=0;i<RecHooks;i++)
             hooks[set.count++]=(C5MLHook){C5ML_VOID_WORD,(void **)address(rec.slots[i]),
                                           address(rec.methods[i]),handlers[i]};
@@ -160,6 +161,7 @@ __declspec(dllexport) const C5MLHooks *C5MLBindHooks(const C5MLHookService *s){
     if(game==GetModuleHandleW(0)){
         report("compatible paths (1 resync, 2 background)",resync+2*background);
         if(recRequested)report("host resync diagnostics available",recEnabled);
+        if(wakeWanted)report("host resync wake available",wakeEnabled);
         if(background)report("dx9 lobby background available",lobby.Menu!=0);
     }
     return &set;
@@ -172,7 +174,7 @@ __declspec(dllimport) void lua_pushcclosure(VM *,int (*)(VM *),int);
 __declspec(dllimport) void lua_setfield(VM *,int,const char *);
 
 static int canToggle(VM *L){
-    lua_pushinteger(L,1);
+    lua_pushinteger(L,!wakeBusy && (wake.phase<WakeLocal || !watch.active));
     return 1;
 }
 __declspec(dllexport) int luaopen_Civ5NetSystemFixes(VM *L){

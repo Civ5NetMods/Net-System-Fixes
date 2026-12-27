@@ -22,6 +22,24 @@ for(const [name,slot,method,queues,reserve] of [
         'CivilizationV_Tablet.exe':[0x5c2a24,0x5c23a8,0x5c2880,0x5c286c,0x5c1fc0,0x550934,0x2866dec,0x3db6c0]
     }[name];
     assert.deepEqual(result.slice(32),controls);
+    const [ctor,load,notify,direct,table]={
+        'CivilizationV.exe':[0x3edd30,0x103d42,0x402290,0x5c090,0x606b38],
+        'CivilizationV_DX11.exe':[0x3c2390,0xd2db2,0x3d3060,0x459f0,0x619f40],
+        'CivilizationV_Tablet.exe':[0x3c3fd0,0xd2ca2,0x3d4cd0,0x455e0,0x61c0b0]
+    }[name];
+    const ready=b.readUInt32LE(result[34])-0x400000;
+    const reset=ready+0x13c+b.readInt32LE(ready+0x138);
+    const onlyWake=v=>assert.deepEqual(check(v),[...result.slice(0,39),0]);
+    for(const i of [ctor+23,ctor+6,load+7,load+33,notify+14,direct+6,table+0x44,
+                    ready+0x138,reset+106,reset+0xdb])onlyWake(flip(b,i));
+    const duplicateDirect=Buffer.from(b);
+    b.copy(duplicateDirect,direct+0x4000,direct,direct+(slot===0x561bf8?219:206));
+    onlyWake(duplicateDirect);
+    const managed=Buffer.from(b);
+    managed.writeUInt32LE(0x71000000,table+0x44);
+    assert.deepEqual(check(managed),result);
+    onlyWake(flip(managed,direct+6));
+    console.log('PASS',name,'isolated readiness retry, constructor, session, observer, ambiguity and counters');
     const force=b.readUInt32LE(result[32])-0x400000;
     const flush=result[39], init=flush+17+b.readInt32LE(flush+13),test=flush+42+b.readInt32LE(flush+38);
     for(const i of [force+0x314+160,force+0x15f+31,result[34],flush+3,flush+62,init+24,test+17,test+9]){

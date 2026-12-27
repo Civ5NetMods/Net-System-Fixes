@@ -42,10 +42,12 @@ try{
  & "$LLVM\ld.lld.exe" -flavor link /dll /noentry /machine:x86 /nodefaultlib /dynamicbase /nxcompat /out:TestHost.dll Host.o Background.o TestWin.lib TestLua.lib
  if($LASTEXITCODE){throw 'Link test'}
  $result=[PathVM]::Check("local f=assert(package.loadlib([[$out\TestHost.dll]],'test'));return tostring(f())")
+ if([int]$result -gt 3000){throw "Check failed at WakeCases.h line $([int]$result-3000)"}
  if([int]$result -gt 2000){throw "Check failed at RecoveryCases.h line $([int]$result-2000)"}
  if([int]$result -gt 1000){throw "Check failed at Background.c line $([int]$result-1000)"}
  if($result -ne '0'){throw "Check failed at Host.c line $result"}
  'PASS DX9 background frame cadence, queues, disconnect, clock wrap, busy core, independent frame and timer bindings'
  'PASS passive resync monitoring, Flush at Ready, late barrier, stalled RNG, roster and completion'
+ 'PASS staged host readiness, delay, duplicate, abort, reentry, host slot change and disabled mode'
  'PASS 12 load/unload cycles, 1.2M timer updates, reset, ordering, generations, capacity, malformed offsets, active and stale callbacks'
 }finally{Pop-Location}

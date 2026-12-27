@@ -13,7 +13,8 @@ A collection of system-level fixes and improvements for Civilization V multiplay
 ### Что исправляет мод
 
 - Исправляет зависание игры у хоста при рассинхронизации сетевой партии.
-- **Диагностика ресинка у хоста.** В разделе `[NetSystemFixes]` файла `Документы\My Games\Sid Meier's Civilization 5\NetSystemFixes.ini` укажите `ResyncDiagnostics=1`. По умолчанию выключена. В `Logs\NetSystemFixes.log` записываются готовность игроков, число ответов на рассылку к этому моменту и остановки перехода. Автоматический повтор удалён, прежний параметр `ResyncRecovery` не действует.
+- **Диагностика ресинка у хоста.** В разделе `[NetSystemFixes]` файла `Документы\My Games\Sid Meier's Civilization 5\NetSystemFixes.ini` укажите `ResyncDiagnostics=1`. По умолчанию выключена. В `Logs\NetSystemFixes.log` записываются готовность игроков, число ответов на рассылку к этому моменту и остановки перехода.
+- **Экспериментальное восстановление при ресинке.** `ResyncWake=1` в том же разделе включает наблюдение и одну попытку заново сообщить готовность хоста, если переход остановился на одном госте с ранними настройками. По умолчанию выключено. Если участники не ответят, партия может остаться на ожидании. Для отключения укажите `ResyncWake=0` перед следующим запуском игры.
 - **Сворачивание игры (только DX9).** Когда <ins><strong>ВЫ</strong></ins> сворачиваете полноэкранную игру, остальные игроки могут продолжать ходить. Если вы хост, к вашему лобби можно подключаться, писать в чат, выбирать нацию и отмечать готовность, пока игра свёрнута. В DX10/11 эта проблема не возникает, поэтому отдельное исправление не требуется.
 
 ### Установка
@@ -39,7 +40,8 @@ A collection of system-level fixes and improvements for Civilization V multiplay
 ### What the mod fixes
 
 - Fixes a freeze on the host’s PC when a multiplayer game goes out of sync.
-- **Host resync diagnostics.** Set `ResyncDiagnostics=1` under `[NetSystemFixes]` in `Documents\My Games\Sid Meier's Civilization 5\NetSystemFixes.ini` to opt in. `Logs\NetSystemFixes.log` records player readiness, the Flush reply count at each Ready and stalled transitions. Automatic retry has been removed. The old `ResyncRecovery` setting has no effect.
+- **Host resync diagnostics.** Set `ResyncDiagnostics=1` under `[NetSystemFixes]` in `Documents\My Games\Sid Meier's Civilization 5\NetSystemFixes.ini` to opt in. `Logs\NetSystemFixes.log` records player readiness, the Flush reply count at each Ready and stalled transitions.
+- **Experimental resync recovery.** Set `ResyncWake=1` in the same section to enable monitoring and one staged retry of the host's own readiness when one guest sent settings early and the transition stalled. Off by default. The game may remain stalled if players do not respond. Set `ResyncWake=0` before the next game launch to disable it.
 - **Minimizing the game (DX9 only).** When <ins><strong>YOU</strong></ins> minimize the fullscreen game, other players can still take their turns. If you host a lobby, players can join, chat, choose a civilization and mark themselves ready while your game is minimized. DX10/11 does not have this issue, so no fix is needed there.
 
 ### Installation

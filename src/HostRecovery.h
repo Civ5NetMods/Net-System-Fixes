@@ -1,10 +1,15 @@
 #pragma once
 #include "RecoveryLayout.h"
 #include "Recovery.h"
+#include "WakeLayout.h"
+#include "Wake.h"
 WIN U __stdcall GetCurrentThreadId(void);
 WIN U __stdcall GetPrivateProfileIntW(const W *,const W *,int,const W *);
 static RecoveryLayout rec;
 static Recovery watch;
+static Wake wake;
+static WakeLayout wakePath;
+static U wakeWanted,wakeEnabled,wakeBusy,wakeAttempt,wakeTurn,wakeSession;
 static U recThread,recTurn,recSession,recProbe,recTokens[64];
 static int recRequested,recEnabled;
 static int recoveryRequested(void){
@@ -15,7 +20,8 @@ static int recoveryRequested(void){
     while(n<260 && path[n])++n;
     if(n>=260)return 0;
     for(U i=0;i<sizeof suffix/sizeof *suffix;i++)path[n+i]=suffix[i];
-    return GetPrivateProfileIntW(L"NetSystemFixes",L"ResyncDiagnostics",0,path)==1;
+    wakeWanted=GetPrivateProfileIntW(L"NetSystemFixes",L"ResyncWake",0,path)==1;
+    return wakeWanted || GetPrivateProfileIntW(L"NetSystemFixes",L"ResyncDiagnostics",0,path)==1;
 }
 static int recMemory(const void *p,U n){
     U a=(U)p;
@@ -54,10 +60,15 @@ static int recRoster(U *session,U host,U n,int start){
     }
     return present==n;
 }
-// Only observe the normal host loopback. Never send or consume a message.
+static void wakeStop(const char *event,U value){
+    if(wake.phase>=WakeLocal)report(event,value);
+    wake.phase=WakeOff;
+}
+// Only arm from the full local loopback of an ordinary host reload.
 static int recLoad(C5MLCall *f){
     if(GetCurrentThreadId()!=recThread || !recMemory(f->self,80))return 0;
     const U *msg=f->self;
+    wakeStop("wake cancelled by resync, turn",recTurn);
     if(msg[17]==msg[18])return 0;
     watch.active=0;
     if(msg[0]!=(U)address(rec.slots[RecFull]-16) || msg[4]!=0x79 || msg[13]!=msg[14] ||
@@ -69,6 +80,8 @@ static int recLoad(C5MLCall *f){
     if(turn>=0x7fffffffu || !recRoster(session,host,n,1))return 0;
     recTurn=turn;recSession=(U)session;
     recProbe=tickMs();recStart(&watch,n,host,recProbe);
+    if(wakeEnabled && !wakeBusy && n>=3 &&
+       (!wakeAttempt || wakeTurn!=turn || wakeSession!=recSession))wakeBegin(&wake,recProbe);
     report("resync monitoring turn",turn);
     report("resync players",n);
     report("resync snapshot bytes",msg[18]-msg[17]);
@@ -77,10 +90,22 @@ static int recLoad(C5MLCall *f){
 static int recMessage(C5MLCall *f,U kind){
     if(GetCurrentThreadId()!=recThread || !watch.active || f->args[0]!=recSession)return 0;
     const U *msg=f->self;
+    if(!recMemory(msg,kind==RecOption?56:kind==RecReady?52:32)){
+        wakeStop("wake invalid event",kind);return 0;
+    }
     U id=msg[7];
-    if(id>=64 || (id!=watch.host && !recTokens[id]))return 0;
-    if((kind==RecReady || kind==RecOption) && msg[12]!=id)return 0;
+    if(id>=64 || (id!=watch.host && !recTokens[id]) ||
+       ((kind==RecReady || kind==RecOption) && msg[12]!=id)){
+        wakeStop("wake inconsistent sender",kind);return 0;
+    }
     U ready=watch.ready,barriers=watch.barriers,now=tickMs();
+    U phase=wake.phase,acks=wake.acks,fresh=wake.fresh;
+    if(!wakeAccept(&wake,&watch,kind,id,kind==RecOption?msg[13]:0,now)){
+        if(phase==WakeFollow && kind==RecDone)wakeStop("wake barrier complete observed, slot",id);
+        else wakeStop("wake unexpected event",kind);
+    }
+    if(wake.acks!=acks)report("wake new profile slot",id);
+    if(wake.fresh!=fresh)report("wake new barrier slot",id);
     recObserve(&watch,kind,id,kind==RecOption?msg[13]:0,now);
     if(ready!=watch.ready){
         // This is a raw engine count, not a set of distinct recipients.
@@ -103,15 +128,22 @@ static int recReady(C5MLCall *f){return recMessage(f,RecReady);}
 static int recBarrier(C5MLCall *f){return recMessage(f,RecBarrier);}
 static int recDone(C5MLCall *f){return recMessage(f,RecDone);}
 
+#include "WakeHost.h"
+
 static int recFrame(C5MLCall *f){
-    if(GetCurrentThreadId()!=recThread || !watch.active)return 0;
+    if(GetCurrentThreadId()!=recThread || !watch.active || wakeBusy)return 0;
     U now=tickMs();
     if(now-recProbe<100)return 0;
     recProbe=now;
     if(now-watch.started>600000 || (watch.ready==watch.n && now-watch.lastReady>REC_WINDOW)){
+        wakeStop("wake expired, turn",recTurn);
         watch.active=0;report("resync observation expired, ready players",watch.ready);return 0;
     }
-    if(watch.ready!=watch.n || watch.reported)return 0;
+    if(watch.ready!=watch.n)return 0;
+    if(watch.reported){
+        if(wake.phase!=WakeOff)wakeFrame(f,now);
+        return 0;
+    }
     const U *c=wordAt(rec.counters);
     if(watch.entered[watch.host] && (!((const Byte *)c)[22] || c[6])){
         watch.active=0;report("resync transition continued, turn",recTurn);return 0;
@@ -126,6 +158,9 @@ static int recFrame(C5MLCall *f){
         watch.active=0;report("resync observation cancelled, turn",recTurn);return 0;
     }
     watch.reported=reason;
+    if(wakeEnabled && reason==REC_EARLY)
+        report("wake single early profile candidate",wake.phase==WakeWatch &&
+               wake.lag<64 && watch.barriers+1==watch.n && !watch.entered[wake.lag]);
     report(reason==REC_EARLY?"resync stalled after early options, turn":"resync stalled at RNG, turn",recTurn);
     report("resync barrier count",watch.barriers);
     report("resync RNG count",c[1]);

@@ -1,4 +1,4 @@
-// Drive the real passive handlers. No stand-in for sending or saving is needed.
+// Drive the real hooks with an isolated room and a clock crossing UINT_MAX.
 #define EXPECT(q) do{if(!(q))return __LINE__;}while(0)
 static U world[1400],net[80],room[36],roster[10],peer[6][6],signals[11];
 static U appPtr,netPtr,lockTurn,fileBytes[32],flushCount,wrong;
@@ -16,7 +16,7 @@ static void load(U turn){
     lockTurn=turn;
     signals[0]=signals[1]=signals[6]=0;signals[10]=roster[9];
     ((Byte *)signals)[22]=1;
-    m[0]=(U)world;m[4]=0x79;
+    m[0]=(U)world;m[4]=0x79;m[7]=roster[1];
     m[17]=(U)fileBytes;m[18]=m[19]=(U)(fileBytes+32);
     C5MLCall f={m,0,{(U)room},0};
     if(recLoad(&f))wrong++;
@@ -38,6 +38,7 @@ static void beginLoad(U turn,U mode){
     if(recFrame(&view) || watch.reported)wrong++;
     clockValue+=500;
 }
+#include "WakeCases.h"
 __declspec(dllexport) int recoveryCases(void){
     exe=(Byte *)world;
     recThread=GetCurrentThreadId();
@@ -82,5 +83,6 @@ __declspec(dllexport) int recoveryCases(void){
     beginLoad(23,0);watch.entered[0]=0;EXPECT(!recFrame(&view) && !watch.reported);
     beginLoad(24,0);clockValue+=REC_WINDOW;EXPECT(!recFrame(&view) && !watch.active);
     EXPECT(!wrong);
-    return 0;
+    int test=wakeCases();
+    return test?1000+test:0;
 }

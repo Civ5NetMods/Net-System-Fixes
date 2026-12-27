@@ -3,8 +3,7 @@
 enum { RecFull,RecOption,RecReady,RecBarrier,RecDone,RecFrame,RecHooks };
 typedef struct {
     unsigned slots[RecHooks],methods[RecHooks];
-    unsigned app,manager,session,lookup,counters,turnLock,game,context;
-    unsigned descriptor,empty,release,create,dispose,send;
+    unsigned app,manager,session,lookup,counters,turnLock,flushCount,flush;
 } RecoveryLayout;
 
 static inline int recoveryLayout(const CivImage *im,RecoveryLayout *out){
@@ -14,9 +13,8 @@ static inline int recoveryLayout(const CivImage *im,RecoveryLayout *out){
     static const unsigned short opt[]={11},ready[]={2,11},bar[]={9,23,32,38,44,51,57};
     static const unsigned short done[]={9,23,32,38,44,51,57,68,78};
     static const unsigned short frame[]={7,51,82,96,114,124},tail[]={2,15};
-    static const unsigned short rng[]={2,8,19,42,49,55,61,68,74,80,90},site[]={8,26,32,42};
-    static const unsigned short ctor[]={12,28,62,73,90,101,111,124,141,150,170,224,233,246};
-    static const unsigned short dispose[]={15,40,59},save[]={6,13},game[]={1},blank[]={37};
+    static const unsigned short rng[]={2,8,19,42,49,55,61,68,74,80,90};
+    static const unsigned short flush[]={13,38,57,62,75},count[]={2,9,17},ctor[]={6,16,24};
     static const unsigned short lookupA[]={56},lookupB[]={60};
     RecoveryLayout x={0};
     for(N k=im->ro.start;k<=im->ro.end-4;k+=4){
@@ -63,40 +61,30 @@ static inline int recoveryLayout(const CivImage *im,RecoveryLayout *out){
         N p=m[i]+returns[i];
         if(!ciIn(im->code,p,4) || (ciWord(im->bytes+p)&0xffffff)!=0x4c2)return 0;
     }
-    // The full response and the normal empty request must use the same class,
-    // broadcaster and manager. Require both call sites before using either.
-    N t=0;
-    for(N i=im->code.start;i<=im->code.end-46;i++){
-        if(im->bytes[i]!=0x8d || ciWord(im->bytes+i)!=0xe4248c8d ||
-           !ciShape(im,i,46,0x6c4ad034,CIV_MOVES(site)))continue;
-        if(t)return 0;
-        t=i;
+    // Confirm the RNG and barrier counters belong to the same manager.
+    N g=0;
+    for(N i=im->code.start;i<=im->code.end-95;i++){
+        if(im->bytes[i]!=0x8b || ciAbs(im,i+2)!=x.manager ||
+           !ciShape(im,i,95,0x649e6686,CIV_MOVES(rng)))continue;
+        if(g)return 0;
+        g=i;
     }
-    N g=t-0x15b;
-    if(!t || !ciShape(im,g,95,0x649e6686,CIV_MOVES(rng)) ||
-       ciAbs(im,g+2)!=x.manager || ciAbs(im,g+8)!=x.counters+4 ||
-       ciAbs(im,g+49)!=x.counters+23 || ciAbs(im,g+74)!=x.counters+4 ||
-       ciAbs(im,t+32)!=x.manager || ciCall(im,g+67)!=ciCall(im,b+50))return 0;
-    x.game=ciCall(im,h+5);x.create=ciCall(im,h+132);x.send=ciCall(im,h+148);
-    x.dispose=ciCall(im,h+168);
-    N copy=ciCall(im,h+110),empty=ciCall(im,t+7);
-    x.empty=empty;x.release=ciCall(im,h+180);
-    if(ciCall(im,t+25)!=x.create || ciCall(im,t+41)!=x.send ||
-       !ciShape(im,copy,21,0xca5d008b,CIV_MOVES(save)) ||
-       !ciShape(im,empty,48,0xdf246015,CIV_MOVES(blank)) ||
-       !ciShape(im,x.release,111,0x58996eff,0,0) ||
-       !ciShape(im,x.game,46,0xbfc02ab6,CIV_MOVES(game)) ||
-       !ciShape(im,x.create,262,0x5dc08331,CIV_MOVES(ctor)) ||
-       ciAbs(im,x.create+28)!=x.slots[RecFull]-16 ||
-       !ciShape(im,x.dispose,65,0xc0844717,CIV_MOVES(dispose)) ||
-       ciCall(im,x.dispose+14)!=ciCall(im,x.dispose+39) ||
-       !ciShape(im,x.send,23,0xd32dd99f,0,0))return 0;
-    x.context=ciAbs(im,x.game+1);x.descriptor=ciAbs(im,copy+6);
-    if((x.context|x.descriptor)&3 || !ciIn(im->data,x.context,4) ||
-       !ciIn(im->data,x.descriptor,0x218) || !ciIn(im->ro,ciAbs(im,x.dispose+59),4))return 0;
-    for(N i=0;i<sizeof ctor/sizeof *ctor;i++){
-        if(ctor[i]!=28 && !ciIn(im->code,ciCall(im,x.create+ctor[i]-1),1))return 0;
-    }
+    if(!g || ciAbs(im,g+8)!=x.counters+4 || ciAbs(im,g+49)!=x.counters+23 ||
+       ciAbs(im,g+74)!=x.counters+4 || ciCall(im,g+67)!=ciCall(im,b+50))return 0;
+
+    // The stock host starts one Flush immediately after the snapshot. Its
+    // constructor clears the same counter tested on both sides of the pump.
+    // Read it at Ready, without attaching to the lobby's reply handler.
+    N loop=ciCall(im,h+159);
+    if(!ciShape(im,loop,84,0x7055deaf,CIV_MOVES(flush)))return 0;
+    N initFlush=ciCall(im,loop+12),test=ciCall(im,loop+37);
+    if(test!=ciCall(im,loop+61) || !ciShape(im,test,27,0xa053992b,CIV_MOVES(count)) ||
+       !ciShape(im,initFlush,36,0x5d7d4e3c,CIV_MOVES(ctor)) ||
+       ciAbs(im,test+2)!=x.manager || ciCall(im,test+8)!=ciCall(im,b+50))return 0;
+    x.flush=loop;
+    x.flushCount=ciAbs(im,test+17);
+    if((x.flushCount&3) || !ciIn(im->data,x.flushCount,4) ||
+       ciAbs(im,initFlush+24)!=x.flushCount)return 0;
     *out=x;
     return 1;
 }

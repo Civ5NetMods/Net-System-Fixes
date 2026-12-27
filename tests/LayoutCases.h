@@ -7,7 +7,7 @@ static void layoutCases(const CivImage *im,unsigned *out){
     RecoveryLayout rec;
     if(recoveryLayout(im,&rec)){
         for(unsigned i=0;i<RecHooks;i++)out[32+i]=rec.slots[i];
-        out[38]=rec.create;out[39]=rec.send;
+        out[38]=rec.flushCount;out[39]=rec.flush;
     }
     if(frameLayout(im,&f)){
         LobbyLayout lobby;

@@ -159,7 +159,7 @@ __declspec(dllexport) const C5MLHooks *C5MLBindHooks(const C5MLHookService *s){
     if(resync || background)queues=(U *)(game+(resync?t.queues:layout.queues));
     if(game==GetModuleHandleW(0)){
         report("compatible paths (1 resync, 2 background)",resync+2*background);
-        if(recRequested)report("host resync recovery available",recEnabled);
+        if(recRequested)report("host resync diagnostics available",recEnabled);
         if(background)report("dx9 lobby background available",lobby.Menu!=0);
     }
     return &set;

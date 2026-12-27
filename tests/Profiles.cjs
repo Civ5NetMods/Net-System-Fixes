@@ -17,20 +17,21 @@ for(const [name,slot,method,queues,reserve] of [
     ['CivilizationV_Tablet.exe',0x571478,0x274350,0x1496980,null]]){
     const file=path.join(game,name),b=view(file),result=check(b);
     const controls={
-        'CivilizationV.exe':[0x5b3144,0x5b2ba4,0x5b26a4,0x5b2690,0x5b27bc,0x541524,0x3fe630,0x4022b0],
-        'CivilizationV_DX11.exe':[0x5c090c,0x5c02e0,0x5c07b8,0x5c07a4,0x5bfef8,0x54e85c,0x3cf410,0x3d3080],
-        'CivilizationV_Tablet.exe':[0x5c2a24,0x5c23a8,0x5c2880,0x5c286c,0x5c1fc0,0x550934,0x3d1060,0x3d4cf0]
+        'CivilizationV.exe':[0x5b3144,0x5b2ba4,0x5b26a4,0x5b2690,0x5b27bc,0x541524,0x2853b84,0x408ca0],
+        'CivilizationV_DX11.exe':[0x5c090c,0x5c02e0,0x5c07b8,0x5c07a4,0x5bfef8,0x54e85c,0x2863de4,0x3d9a70],
+        'CivilizationV_Tablet.exe':[0x5c2a24,0x5c23a8,0x5c2880,0x5c286c,0x5c1fc0,0x550934,0x2866dec,0x3db6c0]
     }[name];
     assert.deepEqual(result.slice(32),controls);
     const force=b.readUInt32LE(result[32])-0x400000;
-    for(const i of [force+0x314+133,force+0x15f+31,result[34],result[38]+6,result[39]+3]){
+    const flush=result[39], init=flush+17+b.readInt32LE(flush+13),test=flush+42+b.readInt32LE(flush+38);
+    for(const i of [force+0x314+160,force+0x15f+31,result[34],flush+3,flush+62,init+24,test+17,test+9]){
         const changed=check(flip(b,i));
         assert.equal(changed[32],0);assert.deepEqual(changed.slice(0,32),result.slice(0,32));
     }
     const dupe=Buffer.from(b);
     b.copy(dupe,result[33]+4,result[33],result[33]+4);
     assert.equal(check(dupe)[32],0);
-    console.log('PASS',name,'host recovery, shared paths, changed calls, counters, duplicate handler');
+    console.log('PASS',name,'host resync diagnostics, shared paths, changed calls, counters, duplicate handler');
     assert.deepEqual(result.slice(0,3),[slot,method,queues]);
     if(name=='CivilizationV.exe'){
         assert.deepEqual(result.slice(4,4+frame.length),frame);

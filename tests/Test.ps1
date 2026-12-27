@@ -46,6 +46,6 @@ try{
  if([int]$result -gt 1000){throw "Check failed at Background.c line $([int]$result-1000)"}
  if($result -ne '0'){throw "Check failed at Host.c line $result"}
  'PASS DX9 background frame cadence, queues, disconnect, clock wrap, busy core, independent frame and timer bindings'
- 'PASS resync recovery, early options and stalled RNG, one stock request, changed snapshot, turn, roster and completion'
+ 'PASS passive resync monitoring, Flush at Ready, late barrier, stalled RNG, roster and completion'
  'PASS 12 load/unload cycles, 1.2M timer updates, reset, ordering, generations, capacity, malformed offsets, active and stale callbacks'
 }finally{Pop-Location}

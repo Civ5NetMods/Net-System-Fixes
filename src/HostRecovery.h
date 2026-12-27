@@ -3,12 +3,10 @@
 #include "Recovery.h"
 WIN U __stdcall GetCurrentThreadId(void);
 WIN U __stdcall GetPrivateProfileIntW(const W *,const W *,int,const W *);
-WIN U __stdcall GetEnvironmentVariableW(const W *,W *,U);
-WIN int __stdcall SetEnvironmentVariableW(const W *,const W *);
 static RecoveryLayout rec;
 static Recovery watch;
-static U recThread,recTurn,recSession,recBytes,recTag,recProbe,recTokens[64];
-static int recBusy,recRequested,recEnabled;
+static U recThread,recTurn,recSession,recProbe,recTokens[64];
+static int recRequested,recEnabled;
 static int recoveryRequested(void){
     W path[360];
     static const W suffix[]=L"\\My Games\\Sid Meier's Civilization 5\\NetSystemFixes.ini";
@@ -17,7 +15,7 @@ static int recoveryRequested(void){
     while(n<260 && path[n])++n;
     if(n>=260)return 0;
     for(U i=0;i<sizeof suffix/sizeof *suffix;i++)path[n+i]=suffix[i];
-    return GetPrivateProfileIntW(L"NetSystemFixes",L"ResyncRecovery",0,path)==1;
+    return GetPrivateProfileIntW(L"NetSystemFixes",L"ResyncDiagnostics",0,path)==1;
 }
 static int recMemory(const void *p,U n){
     U a=(U)p;
@@ -26,25 +24,6 @@ static int recMemory(const void *p,U n){
        m.state!=0x1000 || (m.protect&0x100) || !(m.protect&0xee))return 0;
     U delta=a-(U)m.base;
     return delta<m.size && n<=m.size-delta;
-}
-static int recCode(U p){
-    CivPage m;
-    return p>=65536 && VirtualQuery((void *)p,&m,sizeof m)==sizeof m &&
-           m.state==0x1000 && !(m.protect&0x100) && (m.protect&0xf0);
-}
-static U recGameTurn(void){
-    typedef U *(__cdecl *Ref)(U *);
-    typedef U (__stdcall *Getter)(U *);
-    typedef void (__stdcall *Release)(U *);
-    if(!recCode(*wordAt(rec.context)))return ~0u;
-    U *g=0;
-    ((Ref)address(rec.game))((U *)&g);
-    if(!recMemory(g,4))return ~0u;
-    U *v=(U *)g[0];
-    if(!recMemory(v,24) || !recCode(v[1]))return ~0u;
-    U turn=recCode(v[5])?((Getter)v[5])(g):~0u;
-    ((Release)v[1])(g);
-    return turn;
 }
 static U *recHost(U *host,U *n){
     U *net=(U *)pointerAt(rec.manager);
@@ -75,54 +54,24 @@ static int recRoster(U *session,U host,U n,int start){
     }
     return present==n;
 }
-// A short-lived content fingerprint for comparing the save read by the
-// stock constructor to the original load. Never store the save or its path.
-static int recSnapshot(const U *msg,U *tag,U *len){
-    if(msg[0]!=(U)address(rec.slots[RecFull]-16) || msg[4]!=0x79 || msg[13]!=msg[14] ||
-       !msg[17] || msg[18]<=msg[17] || msg[19]<msg[18])return 0;
-    const Byte *data=(const Byte *)msg[17];
-    *len=msg[18]-msg[17];
-    if(!recMemory(data,*len))return 0;
-    U h=2166136261u;
-    for(U i=0;i<*len;i++)h=(h^data[i])*16777619u;
-    *tag=h;
-    return 1;
-}
-// This marker belongs to this process only. Keep the retry limit even if the
-// game unloads and reopens the entire module along with the Lua context.
-static int recOnce(U turn,U key,int commit){
-    static const W name[]=L"C5ML_NSF_RELOAD";
-    W value[17],old[18];
-    for(U i=0;i<16;i++){
-        value[i]=L"0123456789ABCDEF"[(i<8?turn:key)&15];
-        if(i<8)turn>>=4;else key>>=4;
-    }
-    value[16]=0;
-    if(GetEnvironmentVariableW(name,old,18)==16){
-        U i=0;
-        while(i<16 && old[i]==value[i])++i;
-        if(i==16)return 0;
-    }
-    return !commit || SetEnvironmentVariableW(name,value);
-}
+// Only observe the normal host loopback. Never send or consume a message.
 static int recLoad(C5MLCall *f){
     if(GetCurrentThreadId()!=recThread || !recMemory(f->self,80))return 0;
     const U *msg=f->self;
-    if(msg[17]==msg[18])return 0; // ordinary empty request, possibly from another peer
+    if(msg[17]==msg[18])return 0;
     watch.active=0;
+    if(msg[0]!=(U)address(rec.slots[RecFull]-16) || msg[4]!=0x79 || msg[13]!=msg[14] ||
+       !msg[17] || msg[18]<msg[17] || msg[19]<msg[18])return 0;
     U host,n;
     U *session=recHost(&host,&n);
-    if(!session || f->args[0]!=(U)session || msg[7]!=host || msg[13]!=msg[14])return 0;
+    if(!session || f->args[0]!=(U)session || msg[7]!=host)return 0;
     U turn=*wordAt(rec.turnLock);
-    if(turn>=0x7fffffffu || !recOnce(turn,(U)session,0)){
-        report("recovery skipped, already attempted or no host turn",turn);return 0;
-    }
-    if(!recRoster(session,host,n,1) || !recSnapshot(msg,&recTag,&recBytes)){
-        report("recovery skipped, roster or snapshot unavailable",turn);return 0;
-    }
+    if(turn>=0x7fffffffu || !recRoster(session,host,n,1))return 0;
     recTurn=turn;recSession=(U)session;
     recProbe=tickMs();recStart(&watch,n,host,recProbe);
-    report("recovery monitoring turn",turn);
+    report("resync monitoring turn",turn);
+    report("resync players",n);
+    report("resync snapshot bytes",msg[18]-msg[17]);
     return 0;
 }
 static int recMessage(C5MLCall *f,U kind){
@@ -131,10 +80,22 @@ static int recMessage(C5MLCall *f,U kind){
     U id=msg[7];
     if(id>=64 || (id!=watch.host && !recTokens[id]))return 0;
     if((kind==RecReady || kind==RecOption) && msg[12]!=id)return 0;
-    U n=watch.ready;
-    recObserve(&watch,kind,id,kind==RecOption?msg[13]:0,tickMs());
-    if(n!=watch.n && watch.ready==watch.n)report("recovery ready players",watch.n);
-    if(!watch.active)report("recovery observation ended, event",kind);
+    U ready=watch.ready,barriers=watch.barriers,now=tickMs();
+    recObserve(&watch,kind,id,kind==RecOption?msg[13]:0,now);
+    if(ready!=watch.ready){
+        // This is a raw engine count, not a set of distinct recipients.
+        U count=*wordAt(rec.flushCount);
+        if(id!=watch.host && watch.firstGuest==~0u){
+            watch.firstGuest=id;watch.firstFlush=count;
+            if(count<watch.n)report("resync guest ready before Flush, slot",id);
+        }
+        report("resync ready slot",id);
+        report("resync Flush count at ready",count);
+        if(watch.options[id]==0x7ff)report("resync options before ready, slot",id);
+        if(watch.ready==watch.n)report("resync all ready after local load, ms",now-watch.started);
+    }
+    if(barriers!=watch.barriers)report("resync barrier slot",id);
+    if(!watch.active)report("resync observation ended, event",kind);
     return 0;
 }
 static int recOptions(C5MLCall *f){return recMessage(f,RecOption);}
@@ -142,67 +103,33 @@ static int recReady(C5MLCall *f){return recMessage(f,RecReady);}
 static int recBarrier(C5MLCall *f){return recMessage(f,RecBarrier);}
 static int recDone(C5MLCall *f){return recMessage(f,RecDone);}
 
-static int recCurrent(U reason,U now){
-    U host,n;
-    U *session=recHost(&host,&n);
-    const U *c=wordAt(rec.counters);
-    const Byte *flags=(const Byte *)c;
-    return session && recRoster(session,host,n,0) && c[10]==n && flags[22]==1 && !flags[23] &&
-           !c[6] && !flags[19] && *wordAt(rec.turnLock)==~0u &&
-           recCandidate(&watch,now,c[0],c[1])==reason && recGameTurn()==recTurn;
-}
-// Reuse the game's own descriptor and constructors. Only the normal empty
-// request goes on the wire. The host still performs its full stock checks,
-// reads the snapshot, broadcasts it and handles its own loopback.
-static int recRequest(U reason){
-    typedef void (__thiscall *Init)(U *);
-    typedef void (__thiscall *Create)(U *,const void *,const void *);
-    typedef void (__thiscall *Send)(void *,U *);
-    Init dispose=(Init)address(rec.dispose);
-    Create create=(Create)address(rec.create);
-    U msg[20],desc[0x218/4],tag,len;
-    if(!*(W *)address(rec.descriptor))return 0;
-    create(msg,address(rec.descriptor),0);
-    int ok=recSnapshot(msg,&tag,&len) && len==recBytes && tag==recTag;
-    dispose(msg);
-    if(!ok || !recCurrent(reason,tickMs()))return 0;
-    ((Init)address(rec.empty))(desc);
-    create(msg,desc,0);
-    ok=msg[0]==(U)address(rec.slots[RecFull]-16) && msg[4]==0x79 &&
-       msg[13]==msg[14] && msg[17]==msg[18] && recOnce(recTurn,recSession,1);
-    if(ok){
-        watch.consumed=1;watch.active=0;
-        report(reason==REC_EARLY?"recovery request early start, turn":"recovery request RNG, turn",recTurn);
-        ((Send)address(rec.send))(pointerAt(rec.manager),msg);
-    }
-    dispose(msg);
-    ((Init)address(rec.release))(desc);
-    return ok;
-}
 static int recFrame(C5MLCall *f){
-    if(GetCurrentThreadId()!=recThread || !watch.active || recBusy)return 0;
+    if(GetCurrentThreadId()!=recThread || !watch.active)return 0;
     U now=tickMs();
     if(now-recProbe<100)return 0;
     recProbe=now;
     if(now-watch.started>600000 || (watch.ready==watch.n && now-watch.lastReady>REC_WINDOW)){
-        watch.active=0;report("recovery observation expired, ready players",watch.ready);return 0;
+        watch.active=0;report("resync observation expired, ready players",watch.ready);return 0;
     }
-    if(watch.ready!=watch.n)return 0;
+    if(watch.ready!=watch.n || watch.reported)return 0;
     const U *c=wordAt(rec.counters);
     if(watch.entered[watch.host] && (!((const Byte *)c)[22] || c[6])){
-        watch.active=0;report("recovery skipped, transition continued",recTurn);return 0;
+        watch.active=0;report("resync transition continued, turn",recTurn);return 0;
     }
-    if(now-watch.lastReady<REC_WAIT)return 0;
     U reason=recCandidate(&watch,now,c[0],c[1]);
+    if(!reason)return 0;
+    U host,n;
+    U *session=recHost(&host,&n);
     Byte *app=pointerAt(rec.app);
-    if(!reason || !app || field(app,0x6f0)!=f->self || field(app,0x6f4) ||
-       app[0x13b0] || !field(app,0x1460))return 0;
-    recBusy=1;
-    report("recovery barrier count",watch.barriers);
-    report("recovery RNG count",c[1]);
-    if(!recCurrent(reason,now) || !recRequest(reason)){
-        watch.active=0;report("recovery cancelled, state or save changed, turn",recTurn);
+    if(!session || !recRoster(session,host,n,0) || c[10]!=n || *wordAt(rec.turnLock)!=~0u ||
+       !app || field(app,0x6f0)!=f->self){
+        watch.active=0;report("resync observation cancelled, turn",recTurn);return 0;
     }
-    recBusy=0;
+    watch.reported=reason;
+    report(reason==REC_EARLY?"resync stalled after early options, turn":"resync stalled at RNG, turn",recTurn);
+    report("resync barrier count",watch.barriers);
+    report("resync RNG count",c[1]);
+    for(U i=0;i<64;i++)
+        if(watch.seen[i] && !watch.entered[i])report("resync missing barrier slot",i);
     return 0;
 }

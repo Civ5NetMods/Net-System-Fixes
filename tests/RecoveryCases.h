@@ -1,29 +1,8 @@
-// Exercise the real callbacks with a synthetic session and local stand-ins
-// for the game's save constructor, current-turn getter and ordinary send.
+// Drive the real passive handlers. No stand-in for sending or saving is needed.
 #define EXPECT(q) do{if(!(q))return __LINE__;}while(0)
-static U world[1400],net[80],room[36],roster[10],peer[6][6],signals[11],gameObject[1],iface[6];
-static U appPtr,netPtr,contextPtr,lockTurn,fileDesc[134],fileBytes[32],gameTurn;
-static U sent,wrong,created,destroyed,finished;
+static U world[1400],net[80],room[36],roster[10],peer[6][6],signals[11];
+static U appPtr,netPtr,lockTurn,fileBytes[32],flushCount,wrong;
 static U *__thiscall findConnection(U *p,U i){return p==room && i<6 && peer[i][4]?peer[i]:0;}
-static U __stdcall testTurn(U *g){return g==gameObject?gameTurn:~0u;}
-static void __stdcall dropRef(U *g){if(g!=gameObject)wrong++;}
-static U *__cdecl testGame(U *out){*out=(U)gameObject;return out;}
-static void __thiscall emptyFile(U *p){*p=0;}
-static void __thiscall releaseFile(U *p){if(*p)wrong++;finished++;}
-static void __thiscall makeLoad(U *msg,const U *desc,const void *targets){
-    if(targets)wrong++;
-    created++;
-    msg[0]=(U)address(rec.slots[RecFull]-16);msg[4]=0x79;msg[7]=0;
-    msg[13]=msg[14]=0;
-    msg[17]=*desc?(U)fileBytes:0;
-    msg[18]=msg[19]=*desc?(U)(fileBytes+32):0;
-}
-static void __thiscall dropLoad(U *msg){if(msg[4]!=0x79)wrong++;destroyed++;}
-static void __thiscall testSend(U *network,U *msg){
-    if(network!=net || msg[4]!=0x79 || msg[13]!=msg[14] || msg[17]!=msg[18] ||
-       !watch.consumed || watch.active || !recBusy)wrong++;
-    sent++;
-}
 #define RVA(p) ((U)(p)-(U)exe)
 static C5MLCall view;
 static void message(C5MLHandler handler,U id,U option){
@@ -31,18 +10,22 @@ static void message(C5MLHandler handler,U id,U option){
     C5MLCall f={m,0,{(U)room},0};
     if(handler(&f))wrong++;
 }
-static void beginLoad(U turn,U mode){
+static void load(U turn){
     U m[20]={0};
     clockValue=~0u-1000;
-    lockTurn=gameTurn=turn;
-    signals[0]=2;signals[1]=0;signals[10]=3;
+    lockTurn=turn;
+    signals[0]=signals[1]=signals[6]=0;signals[10]=roster[9];
     ((Byte *)signals)[22]=1;
-    makeLoad(m,fileDesc,0);
+    m[0]=(U)world;m[4]=0x79;
+    m[17]=(U)fileBytes;m[18]=m[19]=(U)(fileBytes+32);
     C5MLCall f={m,0,{(U)room},0};
     if(recLoad(&f))wrong++;
-    dropLoad(m);
     lockTurn=~0u;
+}
+static void beginLoad(U turn,U mode){
+    load(turn);
     if(!watch.active)return;
+    signals[0]=2;flushCount=3;
     message(recReady,1,0);
     message(recBarrier,5,0);
     message(recDone,0,0);
@@ -52,40 +35,52 @@ static void beginLoad(U turn,U mode){
     if(mode==1){message(recBarrier,5,0);signals[0]=0;signals[1]=2;}
     clockValue+=4500;
     message(recReady,1,0);
-    if(recFrame(&view))wrong++;
+    if(recFrame(&view) || watch.reported)wrong++;
     clockValue+=500;
 }
 __declspec(dllexport) int recoveryCases(void){
     exe=(Byte *)world;
     recThread=GetCurrentThreadId();
-    room[0]=(U)world;room[8]=(U)roster;roster[9]=3;
-    peer[1][4]=111;peer[1][5]=1;peer[5][4]=555;peer[5][5]=5;
+    room[0]=(U)world;room[8]=(U)roster;roster[9]=6;
+    for(U i=1;i<6;i++){peer[i][4]=111*i;peer[i][5]=i;}
     net[0]=(U)room;netPtr=(U)net;appPtr=(U)world;
-    world[0x6f0/4]=(U)world;world[0x1460/4]=(U)world;view.self=world;
-    gameObject[0]=(U)iface;iface[5]=(U)testTurn;iface[1]=(U)dropRef;
-    contextPtr=(U)testGame;fileDesc[0]=1;
+    world[0x6f0/4]=(U)world;view.self=world;
     rec.slots[RecFull]=16;rec.session=0;rec.manager=RVA(&netPtr);rec.app=RVA(&appPtr);
-    rec.context=RVA(&contextPtr);rec.game=RVA(testGame);rec.lookup=RVA(findConnection);
-    rec.counters=RVA(signals);rec.turnLock=RVA(&lockTurn);rec.descriptor=RVA(fileDesc);
-    rec.empty=RVA(emptyFile);rec.release=RVA(releaseFile);rec.create=RVA(makeLoad);
-    rec.dispose=RVA(dropLoad);rec.send=RVA(testSend);
-    beginLoad(10,0);EXPECT(watch.active && !sent && watch.barriers==2);
-    EXPECT(!recFrame(&view) && sent==1 && !watch.active);
-    beginLoad(10,0);EXPECT(!watch.active && !recFrame(&view) && sent==1);
-    beginLoad(11,1);EXPECT(!recFrame(&view) && sent==2);
+    rec.lookup=RVA(findConnection);rec.counters=RVA(signals);
+    rec.turnLock=RVA(&lockTurn);rec.flushCount=RVA(&flushCount);
+
+    // Six players, first guest ready at 6578 ms with three Flush replies.
+    load(8);EXPECT(watch.active);
+    clockValue+=6578;flushCount=3;message(recReady,3,0);
+    clockValue+=32;
+    for(U k=0;k<11;k++)message(recOptions,4,k);
+    flushCount=6;message(recReady,3,0);
+    EXPECT(watch.firstGuest==3 && watch.firstFlush==3 && watch.ready==1);
+    U order[]={0,4,1,5,2},ms[]={11532,12469,13000,13969,15422};
+    for(U i=0;i<5;i++){clockValue=watch.started+ms[i];message(recReady,order[i],0);}
+    for(U i=0;i<6;i++)if(i!=4)message(recBarrier,i,0);
+    signals[0]=5;clockValue+=5000;
+    EXPECT(!recFrame(&view) && watch.reported==REC_EARLY && watch.active);
+    clockValue+=5000;
+    EXPECT(!recFrame(&view) && signals[0]==5 && flushCount==6 && watch.barriers==5);
+    message(recBarrier,4,0);EXPECT(watch.barriers==6);
+    message(recDone,0,0);EXPECT(!watch.active);
+    for(U i=2;i<=4;i++)peer[i][4]=0;
+    roster[9]=3;
+    beginLoad(10,0);EXPECT(watch.active && !watch.reported && watch.firstFlush==3);
+    EXPECT(!recFrame(&view) && watch.reported==REC_EARLY);
+    beginLoad(10,1);EXPECT(!recFrame(&view) && watch.reported==REC_RNG);
     beginLoad(12,1);message(recDone,1,0);EXPECT(!recFrame(&view) && !watch.active);
-    beginLoad(13,2);EXPECT(!recFrame(&view) && sent==2);
+    beginLoad(13,2);EXPECT(!recFrame(&view) && !watch.reported);
     beginLoad(14,0);peer[1][4]++;EXPECT(!recFrame(&view) && !watch.active);
     beginLoad(15,0);roster[9]--;EXPECT(!recFrame(&view) && !watch.active);roster[9]++;
-    beginLoad(16,0);fileBytes[0]++;EXPECT(!recFrame(&view) && !watch.active);
-    beginLoad(17,0);gameTurn++;EXPECT(!recFrame(&view) && !watch.active);
     beginLoad(18,0);roster[2]=1;EXPECT(!recFrame(&view) && !watch.active);
     beginLoad(19,0);EXPECT(!watch.active);roster[2]=0;
-    beginLoad(20,0);net[74]=1;EXPECT(!recFrame(&view) && !watch.active);net[74]=0;
-    beginLoad(21,1);signals[1]=0;EXPECT(!recFrame(&view) && sent==2);
-    beginLoad(22,0);signals[6]=1;EXPECT(!recFrame(&view) && !watch.active);signals[6]=0;
-    beginLoad(23,0);watch.entered[0]=0;EXPECT(!recFrame(&view) && sent==2);
+    net[74]=1;beginLoad(20,0);EXPECT(!watch.active);net[74]=0;
+    beginLoad(21,1);signals[1]=0;EXPECT(!recFrame(&view) && !watch.reported);
+    beginLoad(22,0);signals[6]=1;EXPECT(!recFrame(&view) && !watch.active);
+    beginLoad(23,0);watch.entered[0]=0;EXPECT(!recFrame(&view) && !watch.reported);
     beginLoad(24,0);clockValue+=REC_WINDOW;EXPECT(!recFrame(&view) && !watch.active);
-    EXPECT(sent==2 && !wrong && destroyed==created && finished==2);
+    EXPECT(!wrong);
     return 0;
 }

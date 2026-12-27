@@ -49,5 +49,6 @@ try{
  'PASS DX9 background frame cadence, queues, disconnect, clock wrap, busy core, independent frame and timer bindings'
  'PASS passive resync monitoring, Flush at Ready, late barrier, stalled RNG, roster and completion'
  'PASS staged host readiness, delay, duplicate, abort, reentry, host slot change and disabled mode'
+ 'PASS post-barrier retry, one missing comparison, real host identity, stale AI, late response and independent switches'
  'PASS 12 load/unload cycles, 1.2M timer updates, reset, ordering, generations, capacity, malformed offsets, active and stale callbacks'
 }finally{Pop-Location}

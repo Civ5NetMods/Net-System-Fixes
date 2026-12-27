@@ -2,6 +2,7 @@
 #include "RecoveryLayout.h"
 #include "Recovery.h"
 #include "WakeLayout.h"
+#include "RngLayout.h"
 #include "Wake.h"
 WIN U __stdcall GetCurrentThreadId(void);
 WIN U __stdcall GetPrivateProfileIntW(const W *,const W *,int,const W *);
@@ -9,6 +10,8 @@ static RecoveryLayout rec;
 static Recovery watch;
 static Wake wake;
 static WakeLayout wakePath;
+static RngLayout rngPath;
+static U rngWanted,rngEnabled;
 static U wakeWanted,wakeEnabled,wakeBusy,wakeAttempt,wakeTurn,wakeSession;
 static U recThread,recTurn,recSession,recProbe,recTokens[64];
 static int recRequested,recEnabled;
@@ -21,7 +24,8 @@ static int recoveryRequested(void){
     if(n>=260)return 0;
     for(U i=0;i<sizeof suffix/sizeof *suffix;i++)path[n+i]=suffix[i];
     wakeWanted=GetPrivateProfileIntW(L"NetSystemFixes",L"ResyncWake",0,path)==1;
-    return wakeWanted || GetPrivateProfileIntW(L"NetSystemFixes",L"ResyncDiagnostics",0,path)==1;
+    rngWanted=GetPrivateProfileIntW(L"NetSystemFixes",L"ResyncRngWake",0,path)==1;
+    return wakeWanted || rngWanted || GetPrivateProfileIntW(L"NetSystemFixes",L"ResyncDiagnostics",0,path)==1;
 }
 static int recMemory(const void *p,U n){
     U a=(U)p;
@@ -80,7 +84,7 @@ static int recLoad(C5MLCall *f){
     if(turn>=0x7fffffffu || !recRoster(session,host,n,1))return 0;
     recTurn=turn;recSession=(U)session;
     recProbe=tickMs();recStart(&watch,n,host,recProbe);
-    if(wakeEnabled && !wakeBusy && n>=3 &&
+    if((wakeEnabled || rngEnabled) && !wakeBusy && n>=3 &&
        (!wakeAttempt || wakeTurn!=turn || wakeSession!=recSession))wakeBegin(&wake,recProbe);
     report("resync monitoring turn",turn);
     report("resync players",n);
@@ -158,6 +162,12 @@ static int recFrame(C5MLCall *f){
         watch.active=0;report("resync observation cancelled, turn",recTurn);return 0;
     }
     watch.reported=reason;
+    if(reason==REC_RNG && rngEnabled && wake.phase==WakeWatch){
+        wake.at=now;
+        wake.rngSlot=rngMissing();
+        if(wake.rngSlot<64 && c[1]==n-1)report("wake RNG missing slot",wake.rngSlot);
+        else wake.phase=WakeOff;
+    }
     if(wakeEnabled && reason==REC_EARLY)
         report("wake single early profile candidate",wake.phase==WakeWatch &&
                wake.lag<64 && watch.barriers+1==watch.n && !watch.entered[wake.lag]);

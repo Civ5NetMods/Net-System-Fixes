@@ -109,7 +109,8 @@ __declspec(dllexport) unsigned __cdecl C5MLCompatibility(void){
     if(!assessed)return C5ML_COMPAT_UNKNOWN;
     int resync=timerEnabled;
     int missingBackground=(expectsFrame && !frameEnabled) || (frameEnabled && !lobby.Menu);
-    int partial=missingBackground || (recRequested && !recEnabled) || (wakeWanted && !wakeEnabled);
+    int partial=missingBackground || (recRequested && !recEnabled) || (wakeWanted && !wakeEnabled) ||
+                (rngWanted && !rngEnabled);
     if(resync){
         Byte *core=GetModuleHandleW(L"CvGameCore_Expansion2.dll");
         if(core)resync=resolveCaller(core)!=0;
@@ -151,7 +152,11 @@ __declspec(dllexport) const C5MLHooks *C5MLBindHooks(const C5MLHookService *s){
                          layout.UpdateView==rec.methods[RecFrame]))){
         static const C5MLHandler handlers[]={recLoad,recOptions,recReady,recBarrier,recDone,recFrame};
         exe=game;recEnabled=1;recThread=GetCurrentThreadId();
-        wakeEnabled=wakeWanted && wakeLayout(&image,&rec,&wakePath) && wakeDispatchValid(&wakePath);
+        int readyPath=(wakeWanted || rngWanted) && wakeLayout(&image,&rec,&wakePath) && wakeDispatchValid(&wakePath);
+        wakeEnabled=wakeWanted && readyPath;
+        rngEnabled=rngWanted && readyPath && rngLayout(&image,&rec,&wakePath,&rngPath) &&
+                   recMemory(address(rngPath.players),64*24) && recMemory(address(rngPath.context),4) &&
+                   rngDispatchValid();
         for(U i=0;i<RecHooks;i++)
             hooks[set.count++]=(C5MLHook){C5ML_VOID_WORD,(void **)address(rec.slots[i]),
                                           address(rec.methods[i]),handlers[i]};
@@ -162,6 +167,7 @@ __declspec(dllexport) const C5MLHooks *C5MLBindHooks(const C5MLHookService *s){
         report("compatible paths (1 resync, 2 background)",resync+2*background);
         if(recRequested)report("host resync diagnostics available",recEnabled);
         if(wakeWanted)report("host resync wake available",wakeEnabled);
+        if(rngWanted)report("host RNG wake available",rngEnabled);
         if(background)report("dx9 lobby background available",lobby.Menu!=0);
     }
     return &set;

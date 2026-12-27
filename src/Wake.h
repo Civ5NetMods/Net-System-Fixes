@@ -7,10 +7,12 @@ enum { WakeOff, WakeWatch, WakeLocal, WakeGroup, WakeLast, WakeFollow };
 enum { WakeTimeout=15000, WakeProfile=12 };
 typedef struct {
     unsigned phase,lag,at,quiet,suffix,acks,localReady,fresh;
+    unsigned rngSlot;
     unsigned char first[64],again[64],sent[64],arrived[64];
 } Wake;
 static inline void wakeBegin(Wake *s,unsigned now){
     s->phase=WakeWatch;s->at=s->quiet=now;s->lag=64;
+    s->rngSlot=64;
     s->suffix=s->acks=s->localReady=s->fresh=0;
     for(unsigned i=0;i<64;i++)s->first[i]=s->again[i]=s->sent[i]=s->arrived[i]=0;
 }
@@ -68,5 +70,15 @@ static inline int wakeEligible(const Wake *s,const Recovery *w,unsigned now){
        w->barriers+1!=w->n || s->lag>=64 || !w->seen[s->lag] || w->entered[s->lag] ||
        now-s->quiet<REC_WAIT || now-w->lastReady>WakeTimeout)return 0;
     for(unsigned i=0;i<64;i++)if(w->seen[i] && s->first[i]!=WakeProfile)return 0;
+    return 1;
+}
+// Every peer already crossed the barrier on this path. No final guest
+// is held back and the early-profile path remains mutually exclusive.
+static inline int rngEligible(const Wake *s,const Recovery *w,unsigned now){
+    if(s->phase!=WakeWatch || w->reported!=REC_RNG || w->n<3 || w->ready!=w->n ||
+       w->barriers!=w->n || s->lag!=64 || now-s->quiet<REC_WAIT ||
+       now-w->lastReady>WakeTimeout)return 0;
+    for(unsigned i=0;i<64;i++)
+        if(w->seen[i] && (!w->entered[i] || s->first[i]!=WakeProfile))return 0;
     return 1;
 }

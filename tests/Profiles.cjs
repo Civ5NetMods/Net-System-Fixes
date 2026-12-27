@@ -29,7 +29,26 @@ for(const [name,slot,method,queues,reserve] of [
     }[name];
     const ready=b.readUInt32LE(result[34])-0x400000;
     const reset=ready+0x13c+b.readInt32LE(ready+0x138);
-    const onlyWake=v=>assert.deepEqual(check(v),[...result.slice(0,39),0]);
+    const [send,build,player,receive,rng,aiTable,ack]={
+        'CivilizationV.exe':[0x2faaf0,0x3ee490,0x4004a0,0x3fff00,0x3ffb80,0x5b27c0,0x3fa490],
+        'CivilizationV_DX11.exe':[0x2cbff0,0x3bf1f0,0x3d1280,0x3d0ce0,0x3d0960,0x5bfefc,0x3cb2b0],
+        'CivilizationV_Tablet.exe':[0x2cd8e0,0x3c0e30,0x3d2ed0,0x3d2930,0x3d25b0,0x5c1fc4,0x3ccf00]
+    }[name];
+    assert.equal(result[3],send);
+    const noRng=result.map((x,i)=>i===3?0:x);
+    for(const i of [send+67,build+30,receive+23,receive+108,player+10,rng+0x124+15,ack+66,reset+0x76,
+                    aiTable+16,table+0x4c,b.readUInt32LE(table+0x4c)-0x400000+6])
+        assert.deepEqual(check(flip(b,i)),noRng,i.toString(16));
+    const doubleReceive=Buffer.from(b),site=direct+0x4000;
+    b.copy(doubleReceive,site,receive,receive+118);
+    doubleReceive.writeInt32LE(rng-site-118,site+114);
+    assert.deepEqual(check(doubleReceive),noRng);
+    const subscribed=Buffer.from(b);
+    subscribed.writeUInt32LE(0x71000000,aiTable+16);
+    subscribed.writeUInt32LE(0x71000010,table+0x4c);
+    assert.deepEqual(check(subscribed),result);
+    console.log('PASS',name,'RNG retry, AI observer, per-seat flags, ambiguity and isolated failures');
+    const onlyWake=v=>assert.deepEqual(check(v),[...noRng.slice(0,39),0]);
     for(const i of [ctor+23,ctor+6,load+7,load+33,notify+14,direct+6,table+0x44,
                     ready+0x138,reset+106,reset+0xdb])onlyWake(flip(b,i));
     const duplicateDirect=Buffer.from(b);
@@ -44,7 +63,7 @@ for(const [name,slot,method,queues,reserve] of [
     const flush=result[39], init=flush+17+b.readInt32LE(flush+13),test=flush+42+b.readInt32LE(flush+38);
     for(const i of [force+0x314+160,force+0x15f+31,result[34],flush+3,flush+62,init+24,test+17,test+9]){
         const changed=check(flip(b,i));
-        assert.equal(changed[32],0);assert.deepEqual(changed.slice(0,32),result.slice(0,32));
+        assert.equal(changed[32],0);assert.deepEqual(changed.slice(0,32),noRng.slice(0,32));
     }
     const dupe=Buffer.from(b);
     b.copy(dupe,result[33]+4,result[33],result[33]+4);

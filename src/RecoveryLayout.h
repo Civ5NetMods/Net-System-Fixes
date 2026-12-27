@@ -3,7 +3,7 @@
 enum { RecFull,RecOption,RecReady,RecBarrier,RecDone,RecFrame,RecHooks };
 typedef struct {
     unsigned slots[RecHooks],methods[RecHooks];
-    unsigned app,manager,session,lookup,counters,turnLock,flushCount,flush;
+    unsigned app,manager,session,lookup,counters,turnLock,flushCount,flush,rng;
 } RecoveryLayout;
 
 static inline int recoveryLayout(const CivImage *im,RecoveryLayout *out){
@@ -72,6 +72,7 @@ static inline int recoveryLayout(const CivImage *im,RecoveryLayout *out){
     if(!g || ciAbs(im,g+8)!=x.counters+4 || ciAbs(im,g+49)!=x.counters+23 ||
        ciAbs(im,g+74)!=x.counters+4 || ciCall(im,g+67)!=ciCall(im,b+50))return 0;
 
+    x.rng=g;
     // The stock host starts one Flush immediately after the snapshot. Its
     // constructor clears the same counter tested on both sides of the pump.
     // Read it at Ready, without attaching to the lobby's reply handler.

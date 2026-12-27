@@ -42,11 +42,40 @@ static void advanceWake(U ms){
 }
 static void localResponse(void){
     message(recReady,roster[1],0);
-    signals[0]=0;((Byte *)signals)[22]=0;aiTurn=~0u;
+    signals[0]=signals[1]=0;((Byte *)signals)[22]=0;aiTurn=~0u;
     options(roster[1]);
 }
 static void groupResponse(void){
     for(U i=0;i<6;i++)if(i!=roster[1] && i!=4)options(i);
+}
+static U marks[64][6],gameMethods[6],gameObject,gameContext,gameTurn,gameSeat,refs,aiSent;
+static U *__cdecl testGame(U *out){++refs;*out=(U)&gameObject;return out;}
+static void __stdcall dropGame(U *g){if(g!=&gameObject || !refs)wrong++;else --refs;}
+static U __stdcall testSeat(U *g){if(g!=&gameObject)wrong++;return gameSeat;}
+static U __stdcall testTurn(U *g){if(g!=&gameObject)wrong++;return gameTurn;}
+static void __cdecl testAI(void){
+    if(!wakeBusy || wake.phase!=WakeLast || aiSent++ || wake.acks!=roster[9] ||
+       signals[0] || signals[1] || refs)wrong++;
+    advanceWake(120);
+}
+static void setupRng(U turn,U n,U missing){
+    roster[9]=flushCount=n;
+    aiTurn=gameTurn=turn;gameSeat=roster[1];aiSent=deliveries=signals[8]=0;
+    for(U i=0;i<6;i++){
+        peer[i][4]=(i==4 && n==5)?0:111*(i+1);
+        marks[i][1]=turn;((Byte *)marks[i])[14]=i!=missing;
+    }
+    load(turn);
+    for(U i=0;i<6;i++)if(peer[i][4]){message(recReady,i,0);options(i);}
+    for(U i=0;i<6;i++)if(peer[i][4])message(recBarrier,i,0);
+    signals[1]=n-1;
+    advanceWake(5000);
+    if(deliveries || aiSent || watch.reported!=REC_RNG)wrong++;
+}
+static void retryRng(U turn){
+    setupRng(turn,5,5);advanceWake(1000);
+    localResponse();advanceWake(100);
+    for(U i=1;i<=3;i++)options(i);
 }
 static int wakeCases(void){
     world[17]=(U)testNotify;
@@ -113,6 +142,54 @@ static int wakeCases(void){
     EXPECT(wake.fresh==3 && wake.phase==WakeFollow);
     message(recDone,0,0);
     wakeEnabled=0;setupWake(48,4);advanceWake(100);EXPECT(!deliveries && !wake.phase);
+    gameObject=(U)gameMethods;gameContext=(U)testGame;
+    gameMethods[1]=(U)dropGame;gameMethods[3]=(U)testSeat;gameMethods[5]=(U)testTurn;
+    world[19]=world[21]=(U)testNotify;
+    rngPath=(RngLayout){RVA(testAI),RVA(testGame),RVA(&gameContext),RVA(marks),
+                        RVA(testNotify),RVA(world+21),RVA(testNotify)};
+    setupRng(53,5,5);advanceWake(1200);EXPECT(!deliveries && !wake.phase);
+    rngEnabled=1;
+    setupWake(54,4);advanceWake(1200);EXPECT(!deliveries);
+    setupRng(55,5,5);advanceWake(900);EXPECT(!deliveries && wake.rngSlot==5);
+    advanceWake(100);EXPECT(deliveries==1 && signals[1]==4);
+    localResponse();advanceWake(100);
+    EXPECT(deliveries==5 && sequence[4]==5 && !aiSent);
+    for(U i=1;i<=3;i++)options(i);
+    advanceWake(1100);EXPECT(wake.acks==4 && !aiSent);
+    for(U i=0;i<11;i++)message(recOptions,5,i);
+    advanceWake(100);EXPECT(!aiSent);
+    message(recOptions,5,0xdfa69818u);advanceWake(100);advanceWake(100);
+    EXPECT(aiSent==1 && wake.phase==WakeLast && !signals[1] && aiTurn==~0u);
+    for(U i=0;i<6;i++)if(i!=4)message(recBarrier,i,0);
+    EXPECT(wake.fresh==5 && wake.phase==WakeFollow && watch.active);
+    message(recDone,0,0);EXPECT(!watch.active && !wake.phase);
+    setupRng(55,5,5);advanceWake(1100);EXPECT(!deliveries);
+    wakeEnabled=1;
+    setupRng(56,6,3);advanceWake(1000);localResponse();advanceWake(100);
+    for(U i=1;i<6;i++)options(i);
+    advanceWake(100);EXPECT(deliveries==6 && aiSent==1);
+    advanceWake(16000);EXPECT(!wake.phase && aiSent==1);
+    setupRng(57,5,0);advanceWake(1000);EXPECT(!deliveries);
+    setupRng(58,5,1);signals[1]--;advanceWake(1000);EXPECT(!deliveries);
+    setupRng(59,5,1);marks[3][1]--;advanceWake(1000);EXPECT(!deliveries);
+    setupRng(60,5,1);signals[8]=1;advanceWake(1000);EXPECT(!deliveries);
+    setupRng(61,5,1);((Byte *)marks[2])[14]=0;advanceWake(1000);EXPECT(!deliveries);
+    setupRng(62,5,1);message(recDone,3,0);advanceWake(1000);EXPECT(!deliveries);
+    setupRng(63,5,1);gameSeat=2;advanceWake(1000);EXPECT(!deliveries);
+    setupRng(64,5,1);gameTurn--;advanceWake(1000);EXPECT(!deliveries);
+    setupRng(65,5,1);((Byte *)marks[1])[14]=1;advanceWake(1000);EXPECT(!deliveries);
+    setupRng(66,5,1);wake.first[2]--;advanceWake(1000);EXPECT(!deliveries);
+    retryRng(67);options(5);signals[1]=1;advanceWake(100);EXPECT(!aiSent && !wake.phase);
+    retryRng(68);options(5);peer[2][4]++;advanceWake(100);EXPECT(!aiSent && !wake.phase);
+    retryRng(69);options(1);advanceWake(100);EXPECT(!aiSent && !wake.phase);
+    retryRng(70);options(5);marks[5][1]--;advanceWake(100);EXPECT(!aiSent && !wake.phase);
+    retryRng(71);options(5);advanceWake(16000);EXPECT(!aiSent && !wake.phase);
+    retryRng(72);options(5);message(recBarrier,1,0);advanceWake(100);EXPECT(!aiSent && !wake.phase);
+    retryRng(73);options(5);gameTurn++;advanceWake(100);EXPECT(!aiSent && !wake.phase);
+    retryRng(74);options(5);world[19]=0;advanceWake(100);EXPECT(!aiSent && !wake.phase);
+    world[19]=(U)testNotify;world[21]=0;
+    setupRng(75,5,1);advanceWake(1100);EXPECT(!deliveries);
+    EXPECT(!refs);
     EXPECT(!wrong);
     return 0;
 }

@@ -11,6 +11,7 @@ static U *__thiscall testBuild(void *self,U id){
     return m;
 }
 static void __thiscall testNotify(void *sender,void *msg,U seat){
+    if(orderStage && (!testSlice || testSlice->mode!=SliceRestart))wrong++;
     U *m=msg;
     if(sender!=net || m[12]!=roster[1] || !wakeBusy || m[4]!=0x72 || deliveries>=10)wrong++;
     if(deliveries<10)sequence[deliveries++]=seat;
@@ -77,6 +78,7 @@ static void retryRng(U turn){
     localResponse();advanceWake(100);
     for(U i=1;i<=3;i++)options(i);
 }
+#include "OrderedCases.h"
 static int wakeCases(void){
     world[17]=(U)testNotify;
     wakePath=(WakeLayout){RVA(testLocal),RVA(testBuild),RVA(testNotify),RVA(&aiTurn),RVA(testNotify)};
@@ -189,6 +191,8 @@ static int wakeCases(void){
     retryRng(74);options(5);world[19]=0;advanceWake(100);EXPECT(!aiSent && !wake.phase);
     world[19]=(U)testNotify;world[21]=0;
     setupRng(75,5,1);advanceWake(1100);EXPECT(!deliveries);
+    world[21]=(U)testNotify;
+    int err=orderedCases();if(err)return 1000+err;
     EXPECT(!refs);
     EXPECT(!wrong);
     return 0;

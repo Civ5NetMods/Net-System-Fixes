@@ -99,6 +99,9 @@ static U *wakeContext(C5MLCall *f,int initial){
 static void wakeFrame(C5MLCall *f,U now){
     U stage=wake.phase;
     int rng=watch.reported==REC_RNG;
+    if(orderStage && (!rng || (stage==WakeWatch && !rngEligible(&wake,&watch,now)))){
+        wakeStop("wake order no longer eligible",stage);return;
+    }
     if(stage==WakeWatch){
         if(rng){
             if(!rngEnabled || now-wake.at<1000 || !rngEligible(&wake,&watch,now))return;
@@ -107,12 +110,16 @@ static void wakeFrame(C5MLCall *f,U now){
         if(stage==WakeFollow)return;
         if(now-wake.at>WakeTimeout){wakeStop("wake timeout phase",stage);return;}
         if(stage==WakeLast)return; // Observe genuine barriers only. No retries.
-        if(stage==WakeLocal && !wake.localReady)return;
+        if(stage==WakeLocal && !wake.localReady){
+            if(orderStage && now-orderAt>=SliceBudget)releaseSlice();
+            return;
+        }
     }
     U *session=wakeContext(f,stage==WakeWatch);
     if(!session){
-        report("wake context changed, phase",stage);wake.phase=WakeOff;return;
+        report("wake context changed, phase",stage);releaseSlice();wake.phase=WakeOff;return;
     }
+    if(stage==WakeWatch && rng && orderWait(now))return;
     wakeBusy=1;
     if(stage==WakeWatch){
         wakeAttempt=1;wakeTurn=recTurn;wakeSession=recSession;
@@ -129,6 +136,7 @@ static void wakeFrame(C5MLCall *f,U now){
                 wakeStop("wake group interrupted at slot",i);break;
             }
         }
+        orderSent(tickMs());
     }else if(stage==WakeGroup && rng && wake.acks==watch.n){
         // All original AI turn stamps were verified again above. The stock
         // sender reads the active player and turn itself. No RNG data is sent

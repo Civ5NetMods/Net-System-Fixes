@@ -168,6 +168,7 @@ __declspec(dllexport) const C5MLHooks *C5MLBindHooks(const C5MLHookService *s){
         if(recRequested)report("host resync diagnostics available",recEnabled);
         if(wakeWanted)report("host resync wake available",wakeEnabled);
         if(rngWanted)report("host RNG wake available",rngEnabled);
+        if(orderWanted)report("host ordered RNG wake requested",1);
         if(background)report("dx9 lobby background available",lobby.Menu!=0);
     }
     return &set;
@@ -180,7 +181,7 @@ __declspec(dllimport) void lua_pushcclosure(VM *,int (*)(VM *),int);
 __declspec(dllimport) void lua_setfield(VM *,int,const char *);
 
 static int canToggle(VM *L){
-    lua_pushinteger(L,!wakeBusy && (wake.phase<WakeLocal || !watch.active));
+    lua_pushinteger(L,!wakeBusy && !orderStage && (wake.phase<WakeLocal || !watch.active));
     return 1;
 }
 __declspec(dllexport) int luaopen_Civ5NetSystemFixes(VM *L){

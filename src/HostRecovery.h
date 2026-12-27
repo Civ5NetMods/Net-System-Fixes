@@ -15,6 +15,8 @@ static U rngWanted,rngEnabled;
 static U wakeWanted,wakeEnabled,wakeBusy,wakeAttempt,wakeTurn,wakeSession;
 static U recThread,recTurn,recSession,recProbe,recTokens[64];
 static int recRequested,recEnabled;
+static int recMemory(const void *p,U n);
+#include "OrderedWake.h"
 static int recoveryRequested(void){
     W path[360];
     static const W suffix[]=L"\\My Games\\Sid Meier's Civilization 5\\NetSystemFixes.ini";
@@ -25,6 +27,7 @@ static int recoveryRequested(void){
     for(U i=0;i<sizeof suffix/sizeof *suffix;i++)path[n+i]=suffix[i];
     wakeWanted=GetPrivateProfileIntW(L"NetSystemFixes",L"ResyncWake",0,path)==1;
     rngWanted=GetPrivateProfileIntW(L"NetSystemFixes",L"ResyncRngWake",0,path)==1;
+    orderWanted=rngWanted && GetPrivateProfileIntW(L"NetSystemFixes",L"OrderedRngWake",0,path)==1;
     return wakeWanted || rngWanted || GetPrivateProfileIntW(L"NetSystemFixes",L"ResyncDiagnostics",0,path)==1;
 }
 static int recMemory(const void *p,U n){
@@ -65,6 +68,7 @@ static int recRoster(U *session,U host,U n,int start){
     return present==n;
 }
 static void wakeStop(const char *event,U value){
+    if(orderStage){releaseSlice();report("wake order cancelled, turn",recTurn);}
     if(wake.phase>=WakeLocal)report(event,value);
     wake.phase=WakeOff;
 }
@@ -137,7 +141,7 @@ static int recDone(C5MLCall *f){return recMessage(f,RecDone);}
 static int recFrame(C5MLCall *f){
     if(GetCurrentThreadId()!=recThread || !watch.active || wakeBusy)return 0;
     U now=tickMs();
-    if(now-recProbe<100)return 0;
+    if(now-recProbe<(orderStage==SlicePrepare?16u:100u))return 0;
     recProbe=now;
     if(now-watch.started>600000 || (watch.ready==watch.n && now-watch.lastReady>REC_WINDOW)){
         wakeStop("wake expired, turn",recTurn);

@@ -40,6 +40,7 @@ try{
  foreach($file in $meta.Mod.Files.File){
     $file.SetAttribute('md5',(Get-FileHash -LiteralPath (Join-Path $pkg $file.InnerText) -Algorithm MD5).Hash)
  }
+ Add-ModuleIcon -Metadata $meta -Path $pkg -Source "$PSScriptRoot\Icon.dds" -Release:$Release
  [IO.File]::WriteAllText("$pkg\NetSystemFixes.modinfo",$meta.OuterXml,$utf)
  if(@(Get-ChildItem -LiteralPath $pkg -Force).Count -ne 3){throw 'Unexpected package contents'}
  Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem

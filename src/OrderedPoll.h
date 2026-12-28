@@ -47,7 +47,13 @@ static int orderSignal(C5MLCall *f){
     if(!orderEnabled || GetCurrentThreadId()!=recThread || !watch.active)return 0;
     U host,n,*session=recHost(&host,&n);
     const U *m=f->self,*count=wordAt(orderPath.count);
-    if(!((C5MLCooperative *)f)->available || !session || (U)session!=recSession ||
+    // A veto forbids consuming the call. Track a forwarded signal during
+    // preparation, but require a new successful frame before committing.
+    if(!((C5MLCooperative *)f)->available){
+        if(traceSlice.mode!=SlicePrepare){sliceClear();return 0;}
+        traceSlice.ack=0;
+    }
+    if(!session || (U)session!=recSession ||
        host!=watch.host || n!=watch.n || f->args[0]!=recSession ||
        ((U)m&3) || !recMemory(m,52) || m[0]!=(U)address(orderPath.table) || m[4]!=0x73){
         sliceClear();return 0;
@@ -67,11 +73,17 @@ static int orderFrame(C5MLCall *f){
     U *count=wordAt(orderPath.count);
     int before=count[-1]==s->step && *count==s->pos && ((Byte *)count)[5]==1;
     int restarted=s->mode==SliceRestart && !count[-1] && *count<s->n && !((Byte *)count)[4];
-    if(!((C5MLCooperative *)f)->available || !watch.active || !session || (U)session!=s->session ||
+    if(!watch.active || !session || (U)session!=s->session ||
        s->session!=recSession || host!=s->host || n!=s->n || s->thread!=recThread ||
        s->clean!=5 || s->mode>SliceRestart || tickMs()-s->started>=SliceBudget ||
        (!before && !restarted)){
         sliceClear();return 0;
+    }
+    if(!((C5MLCooperative *)f)->available){
+        // The next frame gets a fresh vote. Never renew the original deadline.
+        if(s->mode==SlicePrepare)s->ack=0;
+        else sliceClear();
+        return 0;
     }
     s->ack=1;
     pollDepth=1;

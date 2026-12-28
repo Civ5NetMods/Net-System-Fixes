@@ -189,6 +189,15 @@ __declspec(dllexport) const C5MLHooks *C5MLBindHooks(const C5MLHookService *s){
     return set;
 }
 enum { TimerGroup=1, FrameGroup, RecoveryGroup, OrderGroup };
+__declspec(dllexport) const char *C5MLGroupName(unsigned group,int ru){
+    switch(group){
+    case TimerGroup:return ru?"Обновление таймера":"Timer updates";
+    case FrameGroup:return ru?"Работа в фоне (DX9)":"Background updates (DX9)";
+    case RecoveryGroup:return ru?"Восстановление при ресинке":"Resync recovery";
+    case OrderGroup:return ru?"Подготовка сетевых шагов":"Network step preparation";
+    default:return 0;
+    }
+}
 static void boundGroups(unsigned groups){
     if(!(groups&(1u<<TimerGroup)))timerEnabled=0;
     if(!(groups&(1u<<FrameGroup)))frameEnabled=0;

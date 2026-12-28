@@ -49,8 +49,10 @@ static int orderedCases(void){
     advanceWake(110);EXPECT(deliveries==5 && !snap.mode && !orderStage && !pollDepth);
     EXPECT(!orderFrame(&frameCall.call) && polls==3);
     prepareOrder(80);advanceWake(1000);frameCall.available=0;
-    EXPECT(!orderFrame(&frameCall.call) && !snap.mode && polls==3);
-    advanceWake(18);EXPECT(deliveries==1 && !orderStage);
+    EXPECT(!orderFrame(&frameCall.call) && snap.mode==SlicePrepare && !snap.ack && polls==3);
+    advanceWake(18);EXPECT(!deliveries && orderStage==SlicePrepare);
+    EXPECT(!orderFrame(&frameCall.call) && !snap.ack);
+    advanceWake(982);EXPECT(deliveries==1 && !orderStage && polls==3);
     frameCall.available=1;
     // Four signals, still waiting for the old Maya signal. No ack yet.
     prepareOrder(81);
@@ -96,6 +98,20 @@ static int orderedCases(void){
     EXPECT(!orderFrame(&frameCall.call) && !snap.mode && polls==3);
     prepareOrder(95);advanceWake(1000);roster[2]=2;
     EXPECT(!orderFrame(&frameCall.call) && !snap.mode);roster[2]=0;
+    releaseSlice();sliceClear();
+    prepareOrder(96);advanceWake(1000);
+    signals[4]=256;snap.seen[0]=46;frameCall.available=0;
+    EXPECT(!orderFrame(&frameCall.call) && !snap.ack);
+    advanceWake(150);EXPECT(!deliveries);
+    frameCall.available=1;
+    EXPECT(orderFrame(&frameCall.call) && snap.ack && polls==4);
+    frameCall.available=0;
+    EXPECT(!orderFrame(&frameCall.call) && !snap.ack && polls==4);
+    advanceWake(20);EXPECT(!deliveries);
+    frameCall.available=1;
+    EXPECT(orderFrame(&frameCall.call) && polls==5);
+    advanceWake(20);EXPECT(deliveries==1 && snap.mode==SliceRestart);
+    message(recDone,0,0);EXPECT(!watch.active && !wake.phase && !orderStage);
     releaseSlice();sliceClear();
     sliceSignal(1,recThread,33,3,7,0,33,7,1);
     sliceSignal(1,recThread,33,3,7,1,63,7,1);

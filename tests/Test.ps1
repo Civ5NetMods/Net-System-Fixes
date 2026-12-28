@@ -51,5 +51,5 @@ try{
  'PASS passive resync monitoring, Flush at Ready, late barrier, stalled RNG, roster and completion'
  'PASS ordered host readiness, late signal, timeout, cancellation, fallback, reentry, host slot change and disabled mode'
  'PASS post-barrier retry, one missing comparison, real host identity, stale AI, late response and independent switches'
- 'PASS 12 load/unload cycles, 1.2M timer updates, reset, ordering, generations, capacity, malformed offsets, active and stale callbacks'
+ 'PASS 12 ABI 1/2 load/unload cycles, optional frame failure, 1.2M timer updates, reset, ordering, generations, capacity, malformed offsets, active and stale callbacks'
 }finally{Pop-Location}

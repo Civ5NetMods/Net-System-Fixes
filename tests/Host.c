@@ -68,18 +68,36 @@ static int exercise(VM *L){
         C5MLBindHooksFn bind=(C5MLBindHooksFn)GetProcAddress(dll,"C5MLBindHooks");
         CHECK(bind && init && !bind(0) && reportIs(dll,C5ML_COMPAT_UNKNOWN));
         CHECK(!c5mlInitVM(&rt,L,init,stop)); // no service
-        const C5MLHooks *hooks=bind(&svc);
-        CHECK(reportIs(dll,C5ML_COMPAT_OK));
-        CHECK(hooks && hooks->items[0].entry==slot);
-        CHECK(hooks->count==2 && hooks->items[1].entry==frame && hooks->items[1].shape==C5ML_AFTER_INT0);
-        *frame=0;
-        CHECK(!c5mlAttach(&bindings,&rt.lifetime,hooks) && *slot==image+0x2a3420);
-        *frame=image+0xd0a20;
-        CHECK(c5mlAttach(&bindings,&rt.lifetime,hooks));
+        const C5MLHooks *hooks=0;
+        const C5MLHooksV2 *shared=0;
+        if(pass%2){
+            C5MLBindHooksV2Fn v2=GetProcAddress(dll,"C5MLBindHooksV2");
+            C5MLHookServiceV2 service={sizeof service,C5ML_SHARED_ABI,image,0};
+            CHECK(v2 && !v2(0) && !v2(&service));
+            service.original=c5mlOriginal;
+            shared=v2(&service);
+            CHECK(shared && shared->count==2 && shared->items[0].entry==slot && shared->items[1].entry==frame);
+            CHECK(shared->rules[0].phase==C5ML_FILTER && shared->rules[1].phase==C5ML_OBSERVE_AFTER);
+            CHECK(shared->rules[0].group!=shared->rules[1].group);
+            if(pass==1)*frame=0;
+            CHECK(c5mlAttachV2(&bindings,&rt.lifetime,shared,"NetSystemFixes"));
+            CHECK(bindings.count==(pass==1?1u:2u));
+            if(pass==1){CHECK(!*frame);*frame=image+0xd0a20;}
+        }else{
+            hooks=bind(&svc);
+            CHECK(hooks && hooks->items[0].entry==slot);
+            CHECK(hooks->count==2 && hooks->items[1].entry==frame && hooks->items[1].shape==C5ML_AFTER_INT0);
+            *frame=0;
+            CHECK(!c5mlAttach(&bindings,&rt.lifetime,hooks) && *slot==image+0x2a3420);
+            *frame=image+0xd0a20;
+            CHECK(c5mlAttach(&bindings,&rt.lifetime,hooks));
+        }
+        CHECK(reportIs(dll,pass==1?C5ML_COMPAT_PARTIAL:C5ML_COMPAT_OK));
         CHECK(!send(1));
         CHECK(c5mlInitVM(&rt,L,init,stop)==2);
         CHECK(!c5mlAcquireRecipient(stale));
-        CHECK(!c5mlAttach(&bindings,&rt.lifetime,hooks));
+        if(shared){CHECK(!c5mlAttachV2(&bindings,&rt.lifetime,shared,"NetSystemFixes"));}
+        else{CHECK(!c5mlAttach(&bindings,&rt.lifetime,hooks));}
         C5MLCall wrong={0};
         CHECK(!invokeTimer(&wrong));
         *indexWord=2;
@@ -125,6 +143,27 @@ static int exercise(VM *L){
         c5mlReleased(&rt);
         CHECK(!send(100));
         lua_settop(L,0);
+    }
+    // A conflict on the very last recovery event must roll back only that group.
+    static void *events[6];
+    for(U fail=0;fail<2;fail++){
+        void *module=LoadLibraryW(MODULE_PATH);
+        CHECK(module);
+        const C5MLHooksV2 *(*groups)(unsigned char *,void **)=GetProcAddress(module,"fixtureGroups");
+        CHECK(groups);
+        for(U i=0;i<6;i++)events[i]=image+100+i;
+        const C5MLHooksV2 *set=groups(image,events);
+        CHECK(set && set->count==8);
+        for(U i=2;i<8;i++)CHECK(set->rules[i].phase==C5ML_OBSERVE_BEFORE && set->rules[i].group==3);
+        if(fail)events[5]=0;
+        CHECK(c5mlAttachV2(&bindings,&rt.lifetime,set,"NetSystemFixes"));
+        CHECK(bindings.count==(fail?2u:8u));
+        CHECK(reportIs(module,fail?C5ML_COMPAT_PARTIAL:C5ML_COMPAT_OK));
+        if(fail){
+            for(U i=0;i<5;i++)CHECK(events[i]==image+100+i);
+            CHECK(!events[5]);
+        }
+        CHECK(c5mlDetach(&bindings) && FreeLibrary(module));
     }
     image[0]=11;
     void *dll=LoadLibraryW(MODULE_PATH);

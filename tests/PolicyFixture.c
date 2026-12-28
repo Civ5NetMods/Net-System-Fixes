@@ -28,3 +28,17 @@ static unsigned clockValue;
 #define NSF_TEST_CLOCK clockValue
 #include "../src/Module.c"
 #include "RecoveryCases.h"
+
+// The live EXE guard stays intact. Inject only synthetic slots into the rule builder.
+__declspec(dllexport) const C5MLHooksV2 *fixtureGroups(Byte *game,void **slots){
+    static C5MLHook items[2+RecHooks];
+    static const C5MLHooks set={sizeof set,C5ML_HOOK_ABI,2+RecHooks,items,0};
+    const C5MLHooks *base=describeHooks(game,0);
+    if(!base || base->count!=2)return 0;
+    items[0]=base->items[0];items[1]=base->items[1];
+    C5MLHandler handlers[]={recLoad,recOptions,recReady,recBarrier,recDone,recFrame};
+    for(U i=0;i<RecHooks;i++)
+        items[2+i]=(C5MLHook){C5ML_VOID_WORD,slots+i,slots[i],handlers[i]};
+    recRequested=recEnabled=1;
+    return shareHooks(&set);
+}

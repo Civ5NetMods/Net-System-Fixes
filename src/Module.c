@@ -104,7 +104,7 @@ static int timer(C5MLCall *f){
     if(index>1)return 0;
     return resyncUpdate(queues+(0xc80+index*0x800180)/4,f->args[0]);
 }
-static int assessed,timerEnabled,frameEnabled,expectsFrame;
+static int assessed,timerEnabled,frameEnabled,expectsFrame,liveBinding;
 __declspec(dllexport) unsigned __cdecl C5MLCompatibility(void){
     if(!assessed)return C5ML_COMPAT_UNKNOWN;
     int resync=timerEnabled;
@@ -121,13 +121,13 @@ __declspec(dllexport) unsigned __cdecl C5MLCompatibility(void){
     if(!resync || partial)return C5ML_COMPAT_PARTIAL;
     return C5ML_COMPAT_OK;
 }
-__declspec(dllexport) const C5MLHooks *C5MLBindHooks(const C5MLHookService *s){
+static const C5MLHooks *describeHooks(Byte *game,U (*lookup)(U,U)){
     static C5MLHook hooks[2+RecHooks];
     static C5MLHooks set={sizeof set,C5ML_HOOK_ABI,0,hooks,0};
-    if(!s || s->size!=sizeof *s || s->abi!=C5ML_HOOK_ABI || !s->image || set.count)return 0;
-    Byte *game=s->image;
+    if(!game || set.count)return 0;
     CivImage image;
     if(!ciLoaded(&image,game))return 0;
+    image.original=lookup;
     TimerLayout t;
     int resync=timerLayout(&image,&t);
     int background=frameLayout(&image,&layout);
@@ -135,7 +135,7 @@ __declspec(dllexport) const C5MLHooks *C5MLBindHooks(const C5MLHookService *s){
     if(resync && core && !resolveCaller(core))resync=0;
     assessed=1;
     // The minimized-window workaround is only needed by the DX9 executable.
-    expectsFrame=game==GetModuleHandleW(L"CivilizationV.exe");
+    expectsFrame=background || game==GetModuleHandleW(L"CivilizationV.exe");
     if(resync && background && t.queues!=layout.queues)return 0;
     timerEnabled=resync;frameEnabled=background;
     if(resync){
@@ -163,15 +163,49 @@ __declspec(dllexport) const C5MLHooks *C5MLBindHooks(const C5MLHookService *s){
     }
     if(!set.count)return 0;
     if(resync || background)queues=(U *)(game+(resync?t.queues:layout.queues));
-    if(game==GetModuleHandleW(0)){
-        report("compatible paths (1 resync, 2 background)",resync+2*background);
-        if(recRequested)report("host resync diagnostics available",recEnabled);
-        if(wakeWanted)report("host resync wake available",wakeEnabled);
-        if(rngWanted)report("host RNG wake available",rngEnabled);
-        if(orderWanted)report("host ordered RNG wake requested",1);
-        if(background)report("dx9 lobby background available",lobby.Menu!=0);
-    }
+    liveBinding=game==GetModuleHandleW(0);
     return &set;
+}
+static void reportBinding(void){
+    if(!liveBinding)return;
+    report("compatible paths (1 resync, 2 background)",timerEnabled+2*frameEnabled);
+    if(recRequested)report("host resync diagnostics available",recEnabled);
+    if(wakeWanted)report("host resync wake available",wakeEnabled);
+    if(rngWanted)report("host RNG wake available",rngEnabled);
+    if(orderWanted)report("host ordered RNG wake requested",1);
+    if(frameEnabled)report("dx9 lobby background available",lobby.Menu!=0);
+}
+__declspec(dllexport) const C5MLHooks *C5MLBindHooks(const C5MLHookService *s){
+    if(!s || s->size!=sizeof *s || s->abi!=C5ML_HOOK_ABI)return 0;
+    const C5MLHooks *set=describeHooks(s->image,0);
+    if(set)reportBinding();
+    return set;
+}
+enum { TimerGroup=1, FrameGroup, RecoveryGroup };
+static void boundGroups(unsigned groups){
+    if(!(groups&(1u<<TimerGroup)))timerEnabled=0;
+    if(!(groups&(1u<<FrameGroup)))frameEnabled=0;
+    if(!(groups&(1u<<RecoveryGroup)))recEnabled=wakeEnabled=rngEnabled=0;
+    if(!timerEnabled && !frameEnabled)queues=0;
+    reportBinding();
+}
+static const C5MLHooksV2 *shareHooks(const C5MLHooks *set){
+    static C5MLRule rules[2+RecHooks];
+    static C5MLHooksV2 shared={sizeof shared,C5ML_SHARED_ABI,0,0,0,rules,boundGroups};
+    if(!set)return 0;
+    shared.items=set->items;shared.count=set->count;
+    // Recovery requires the complete event sequence, independently of DX9 and the timer.
+    for(U i=0;i<set->count;i++){
+        C5MLHandler h=set->items[i].handle;
+        if(h==timer)rules[i]=(C5MLRule){C5ML_FILTER,0,0,TimerGroup};
+        else if(h==afterFrame)rules[i]=(C5MLRule){C5ML_OBSERVE_AFTER,0,0,FrameGroup};
+        else rules[i]=(C5MLRule){C5ML_OBSERVE_BEFORE,0,0,RecoveryGroup};
+    }
+    return &shared;
+}
+__declspec(dllexport) const C5MLHooksV2 *C5MLBindHooksV2(const C5MLHookServiceV2 *s){
+    if(!s || s->size!=sizeof *s || s->abi!=C5ML_SHARED_ABI || !s->original)return 0;
+    return shareHooks(describeHooks(s->image,s->original));
 }
 
 typedef struct lua_State VM;

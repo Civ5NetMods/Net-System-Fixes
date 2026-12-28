@@ -31,7 +31,9 @@ static int lostInBackground(Byte *device){
     return test(device)==0x88760868u;
 }
 static void report(const char *event,U count){
-#ifdef NSF_TEST_CLOCK
+#ifdef NSF_TEST_REPORT
+    NSF_TEST_REPORT(event,count);
+#elif defined(NSF_TEST_CLOCK)
     (void)event;(void)count;
 #else
     W path[360];
@@ -174,10 +176,6 @@ static const C5MLHooks *describeHooks(Byte *game,U (*lookup)(U,U)){
 static void reportBinding(void){
     if(!liveBinding)return;
     report("compatible paths (1 resync, 2 background)",timerEnabled+2*frameEnabled);
-    report("host resync diagnostics available",recEnabled);
-    report("host resync wake available",wakeEnabled);
-    report("host RNG wake available",rngEnabled);
-    report("host ordered RNG wake available",orderEnabled);
     if(frameEnabled)report("dx9 lobby background available",lobby.Menu!=0);
 }
 __declspec(dllexport) const C5MLHooks *C5MLBindHooks(const C5MLHookService *s){

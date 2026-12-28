@@ -91,16 +91,14 @@ static U *wakeContext(C5MLCall *f,int initial){
        !!flags[22]!=initial)return 0;
     if(rng && (!rngEnabled || wake.rngSlot>=64 || rngMissing()!=wake.rngSlot ||
                !wakeDispatchValid(&wakePath) || !rngDispatchValid() || !rngCurrent()))return 0;
-    if(*wordAt(wakePath.aiTurn)!=(initial?recTurn:~0u)){
-        report("wake unexpected AI turn",*wordAt(wakePath.aiTurn));return 0;
-    }
+    if(*wordAt(wakePath.aiTurn)!=(initial?recTurn:~0u))return 0;
     return session;
 }
 static void wakeFrame(C5MLCall *f,U now){
     U stage=wake.phase;
     int rng=watch.reported==REC_RNG;
     if(orderStage && (!rng || (stage==WakeWatch && !rngEligible(&wake,&watch,now)))){
-        wakeStop("wake order no longer eligible",stage);return;
+        wakeStop("recovery interrupted, turn");return;
     }
     if(stage==WakeWatch){
         if(rng){
@@ -108,7 +106,7 @@ static void wakeFrame(C5MLCall *f,U now){
         }else if(!wakeEnabled || !wakeEligible(&wake,&watch,now))return;
     }else{
         if(stage==WakeFollow)return;
-        if(now-wake.at>WakeTimeout){wakeStop("wake timeout phase",stage);return;}
+        if(now-wake.at>WakeTimeout){wakeStop("recovery timed out, turn");return;}
         if(stage==WakeLast)return; // Observe genuine barriers only. No retries.
         if(stage==WakeLocal && !wake.localReady){
             if(orderStage && now-orderAt>=SliceBudget)releaseSlice();
@@ -117,37 +115,32 @@ static void wakeFrame(C5MLCall *f,U now){
     }
     U *session=wakeContext(f,stage==WakeWatch);
     if(!session){
-        report("wake context changed, phase",stage);releaseSlice();wake.phase=WakeOff;return;
+        wakeStop("recovery interrupted, turn");return;
     }
     if(stage==WakeWatch && rng && orderWait(now))return;
     wakeBusy=1;
     if(stage==WakeWatch){
         wakeAttempt=1;wakeTurn=recTurn;wakeSession=recSession;
         wake.phase=WakeLocal;wake.at=now;
-        if(rng)report("wake RNG retry, slot",wake.rngSlot);
-        else report("wake one missing guest, slot",wake.lag);
-        if(!wakeOwnReady(session,watch.host))wakeStop("wake local send failed",watch.host);
+        if(!wakeOwnReady(session,watch.host))wakeStop("recovery send failed, turn");
     }else if(stage==WakeLocal && wake.acks==1){
         wake.phase=WakeGroup;wake.at=now;
-        report("wake local reset verified, turn",recTurn);
         for(U i=0;i<64;i++){
             if(!watch.seen[i] || i==watch.host || i==wake.lag)continue;
             if(wake.phase!=WakeGroup || wakeContext(f,0)!=session || !wakeOwnReady(session,i)){
-                wakeStop("wake group interrupted at slot",i);break;
+                wakeStop("recovery interrupted, turn");break;
             }
         }
-        orderSent(tickMs());
+        releaseSlice();
     }else if(stage==WakeGroup && rng && wake.acks==watch.n){
         // All original AI turn stamps were verified again above. The stock
         // sender reads the active player and turn itself. No RNG data is sent
         // by the mod, and only the engine can complete the new barrier.
         wake.phase=WakeLast;wake.at=now;
         ((void (__cdecl *)(void))address(rngPath.send))();
-        report("wake RNG host AI sent, turn",recTurn);
     }else if(stage==WakeGroup && !rng && wake.acks+1==watch.n){
         wake.phase=WakeLast;wake.at=now;
-        report("wake group ready, final slot",wake.lag);
-        if(!wakeOwnReady(session,wake.lag))wakeStop("wake final send failed",wake.lag);
+        if(!wakeOwnReady(session,wake.lag))wakeStop("recovery send failed, turn");
     }
     wakeBusy=0;
 }

@@ -95,14 +95,18 @@ static int wakeCases(void){
     options(4);
     for(U i=0;i<6;i++)message(recBarrier,i,0);
     EXPECT(wake.fresh==6 && wake.phase==WakeFollow);
+    EXPECT(!logCount);
     message(recDone,0,0);EXPECT(!watch.active && !wake.phase);
+    EXPECT(logged(1,30,"recovery barrier completed, turn"));
     reenter=0;
     setupWake(30,4);advanceWake(300);EXPECT(!deliveries && !wake.phase);
     setupWake(31,4);message(recBarrier,4,0);advanceWake(300);EXPECT(!deliveries);
     setupWake(32,4);signals[1]=1;advanceWake(300);EXPECT(!deliveries);
     setupWake(33,4);advanceWake(100);advanceWake(16000);EXPECT(deliveries==1 && !wake.phase);
+    EXPECT(logged(2,33,"recovery timed out, turn"));
     setupWake(34,4);advanceWake(100);localResponse();signals[0]=5;advanceWake(100);
     EXPECT(deliveries==1 && !wake.phase);
+    EXPECT(logged(3,34,"recovery interrupted, turn"));
     setupWake(35,4);advanceWake(100);localResponse();advanceWake(100);groupResponse();
     peer[4][4]++;advanceWake(100);EXPECT(deliveries==5 && !wake.phase);
     setupWake(36,4);advanceWake(100);localResponse();advanceWake(100);options(1);options(1);
@@ -152,6 +156,7 @@ static int wakeCases(void){
     setupRng(53,5,5);advanceWake(1200);EXPECT(!deliveries && !wake.phase);
     rngEnabled=1;
     setupWake(54,4);advanceWake(1200);EXPECT(!deliveries);
+    U beforeRng=logCount;
     setupRng(55,5,5);advanceWake(900);EXPECT(!deliveries && wake.rngSlot==5);
     advanceWake(100);EXPECT(deliveries==1 && signals[1]==4);
     localResponse();advanceWake(100);
@@ -164,7 +169,9 @@ static int wakeCases(void){
     EXPECT(aiSent==1 && wake.phase==WakeLast && !signals[1] && aiTurn==~0u);
     for(U i=0;i<6;i++)if(i!=4)message(recBarrier,i,0);
     EXPECT(wake.fresh==5 && wake.phase==WakeFollow && watch.active);
+    EXPECT(logCount==beforeRng);
     message(recDone,0,0);EXPECT(!watch.active && !wake.phase);
+    EXPECT(logged(beforeRng+1,55,"recovery barrier completed, turn"));
     setupRng(55,5,5);advanceWake(1100);EXPECT(!deliveries);
     wakeEnabled=1;
     setupRng(56,6,3);advanceWake(1000);localResponse();advanceWake(100);

@@ -26,6 +26,18 @@ static unsigned fixtureCaller(const CivImage *im){return im->bytes?0xd57b8:0;}
 #define lobbyLayout fixtureLobby
 static unsigned clockValue;
 #define NSF_TEST_CLOCK clockValue
+static unsigned logCount,logTurn;
+static const char *lastLog;
+static void captureLog(const char *event,unsigned turn){
+    ++logCount;lastLog=event;logTurn=turn;
+}
+static int logged(unsigned count,unsigned turn,const char *expected){
+    if(logCount!=count || logTurn!=turn || !lastLog)return 0;
+    const char *p=lastLog;
+    while(*p && *p==*expected){++p;++expected;}
+    return *p==*expected;
+}
+#define NSF_TEST_REPORT captureLog
 #include "../src/Module.c"
 #include "RecoveryCases.h"
 

@@ -56,7 +56,7 @@ __declspec(dllexport) int recoveryCases(void){
     clockValue+=32;
     for(U k=0;k<11;k++)message(recOptions,4,k);
     flushCount=6;message(recReady,3,0);
-    EXPECT(watch.firstGuest==3 && watch.firstFlush==3 && watch.ready==1);
+    EXPECT(watch.ready==1 && watch.seen[3]);
     U order[]={0,4,1,5,2},ms[]={11532,12469,13000,13969,15422};
     for(U i=0;i<5;i++){clockValue=watch.started+ms[i];message(recReady,order[i],0);}
     for(U i=0;i<6;i++)if(i!=4)message(recBarrier,i,0);
@@ -68,7 +68,7 @@ __declspec(dllexport) int recoveryCases(void){
     message(recDone,0,0);EXPECT(!watch.active);
     for(U i=2;i<=4;i++)peer[i][4]=0;
     roster[9]=3;
-    beginLoad(10,0);EXPECT(watch.active && !watch.reported && watch.firstFlush==3);
+    beginLoad(10,0);EXPECT(watch.active && !watch.reported && watch.ready==3);
     EXPECT(!recFrame(&view) && watch.reported==REC_EARLY);
     beginLoad(10,1);EXPECT(!recFrame(&view) && watch.reported==REC_RNG);
     beginLoad(12,1);message(recDone,1,0);EXPECT(!recFrame(&view) && !watch.active);
@@ -82,7 +82,7 @@ __declspec(dllexport) int recoveryCases(void){
     beginLoad(22,0);signals[6]=1;EXPECT(!recFrame(&view) && !watch.active);
     beginLoad(23,0);watch.entered[0]=0;EXPECT(!recFrame(&view) && !watch.reported);
     beginLoad(24,0);clockValue+=REC_WINDOW;EXPECT(!recFrame(&view) && !watch.active);
-    EXPECT(!wrong);
+    EXPECT(!wrong && !logCount);
     int test=wakeCases();
     return test?1000+test:0;
 }

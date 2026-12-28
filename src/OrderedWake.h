@@ -41,25 +41,7 @@ static U orderCheck(SliceState *s,U now){
 }
 static int orderWait(U now){
     if(!orderEnabled)return 0;
-    SliceState *s=&traceSlice;
-    U start=orderStage,elapsed=now-orderAt,result=orderCheck(s,now);
-    if(result==OrderFallback){
-        releaseSlice();
-        report("wake order fallback, reason (1 unavailable 2 changed 3 timeout)",
-               !start?1:elapsed>=SliceBudget?3:2);
-    }else if(result==OrderReady){
-        report("wake order drained, ms",elapsed);
-        report("wake order guest step",wordAt(rec.counters)[2]);
-    }else if(!start)report("wake order preparing, turn",recTurn);
+    U result=orderCheck(&traceSlice,now);
+    if(result==OrderFallback)releaseSlice();
     return result==OrderWait;
-}
-static void orderSent(U now){
-    if(!orderStage)return;
-    SliceState *s=&traceSlice;
-    const U *c=wordAt(rec.counters);
-    int ok=sameSlice(s) && s->mode==SliceRestart &&
-           s->started==orderAt && s->ack && now-orderAt<SliceBudget &&
-           !c[2] && !c[3] && !((Byte *)c)[16];
-    releaseSlice();
-    report("wake order ready before zero",ok);
 }

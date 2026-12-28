@@ -4,7 +4,6 @@
 // and one extra option whose number is build dependent.
 typedef struct {
     unsigned n,host,ready,barriers,lastReady,started,active,reported;
-    unsigned firstGuest,firstFlush;
     unsigned char seen[64],entered[64];
     unsigned short options[64];
 } Recovery;
@@ -12,7 +11,6 @@ enum { REC_EARLY=1, REC_RNG, REC_WAIT=5000, REC_WINDOW=120000 };
 static inline void recStart(Recovery *w,unsigned n,unsigned host,unsigned now){
     w->n=n;w->host=host;w->ready=w->barriers=w->reported=0;
     w->lastReady=w->started=now;
-    w->firstGuest=w->firstFlush=~0u;
     w->active=n>=2 && n<=64 && host<64;
     for(unsigned i=0;i<64;i++){w->seen[i]=w->entered[i]=0;w->options[i]=0;}
 }

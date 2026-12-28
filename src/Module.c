@@ -110,7 +110,7 @@ __declspec(dllexport) unsigned __cdecl C5MLCompatibility(void){
     int resync=timerEnabled;
     int missingBackground=(expectsFrame && !frameEnabled) || (frameEnabled && !lobby.Menu);
     int partial=missingBackground || (recRequested && !recEnabled) || (wakeWanted && !wakeEnabled) ||
-                (rngWanted && !rngEnabled);
+                (rngWanted && !rngEnabled) || (orderWanted && !orderEnabled);
     if(resync){
         Byte *core=GetModuleHandleW(L"CvGameCore_Expansion2.dll");
         if(core)resync=resolveCaller(core)!=0;
@@ -122,7 +122,7 @@ __declspec(dllexport) unsigned __cdecl C5MLCompatibility(void){
     return C5ML_COMPAT_OK;
 }
 static const C5MLHooks *describeHooks(Byte *game,U (*lookup)(U,U)){
-    static C5MLHook hooks[2+RecHooks];
+    static C5MLHook hooks[4+RecHooks];
     static C5MLHooks set={sizeof set,C5ML_HOOK_ABI,0,hooks,0};
     if(!game || set.count)return 0;
     CivImage image;
@@ -160,6 +160,13 @@ static const C5MLHooks *describeHooks(Byte *game,U (*lookup)(U,U)){
         for(U i=0;i<RecHooks;i++)
             hooks[set.count++]=(C5MLHook){C5ML_VOID_WORD,(void **)address(rec.slots[i]),
                                           address(rec.methods[i]),handlers[i]};
+        // V1 has eight exclusive slots. Keep its ordinary wake intact.
+        if(lookup && orderWanted && rngEnabled && orderLayout(&image,&rec,&orderPath)){
+            hooks[set.count++]=(C5MLHook){C5ML_VOID_WORD,(void **)address(orderPath.table+16),
+                                          address(orderPath.slice),orderSignal};
+            hooks[set.count++]=(C5MLHook){C5ML_VOID_WORD,(void **)address(orderPath.frameSlot),
+                                          address(orderPath.frame),orderFrame};
+        }
     }
     if(!set.count)return 0;
     if(resync || background)queues=(U *)(game+(resync?t.queues:layout.queues));
@@ -172,7 +179,7 @@ static void reportBinding(void){
     if(recRequested)report("host resync diagnostics available",recEnabled);
     if(wakeWanted)report("host resync wake available",wakeEnabled);
     if(rngWanted)report("host RNG wake available",rngEnabled);
-    if(orderWanted)report("host ordered RNG wake requested",1);
+    if(orderWanted)report("host ordered RNG wake available",orderEnabled);
     if(frameEnabled)report("dx9 lobby background available",lobby.Menu!=0);
 }
 __declspec(dllexport) const C5MLHooks *C5MLBindHooks(const C5MLHookService *s){
@@ -181,16 +188,17 @@ __declspec(dllexport) const C5MLHooks *C5MLBindHooks(const C5MLHookService *s){
     if(set)reportBinding();
     return set;
 }
-enum { TimerGroup=1, FrameGroup, RecoveryGroup };
+enum { TimerGroup=1, FrameGroup, RecoveryGroup, OrderGroup };
 static void boundGroups(unsigned groups){
     if(!(groups&(1u<<TimerGroup)))timerEnabled=0;
     if(!(groups&(1u<<FrameGroup)))frameEnabled=0;
     if(!(groups&(1u<<RecoveryGroup)))recEnabled=wakeEnabled=rngEnabled=0;
+    orderEnabled=recEnabled && rngEnabled && orderWanted && (groups&(1u<<OrderGroup));
     if(!timerEnabled && !frameEnabled)queues=0;
     reportBinding();
 }
 static const C5MLHooksV2 *shareHooks(const C5MLHooks *set){
-    static C5MLRule rules[2+RecHooks];
+    static C5MLRule rules[4+RecHooks];
     static C5MLHooksV2 shared={sizeof shared,C5ML_SHARED_ABI,0,0,0,rules,boundGroups};
     if(!set)return 0;
     shared.items=set->items;shared.count=set->count;
@@ -199,6 +207,7 @@ static const C5MLHooksV2 *shareHooks(const C5MLHooks *set){
         C5MLHandler h=set->items[i].handle;
         if(h==timer)rules[i]=(C5MLRule){C5ML_FILTER,0,0,TimerGroup};
         else if(h==afterFrame)rules[i]=(C5MLRule){C5ML_OBSERVE_AFTER,0,0,FrameGroup};
+        else if(h==orderSignal || h==orderFrame)rules[i]=(C5MLRule){C5ML_COOPERATIVE,0,0,OrderGroup};
         else rules[i]=(C5MLRule){C5ML_OBSERVE_BEFORE,0,0,RecoveryGroup};
     }
     return &shared;
@@ -215,7 +224,7 @@ __declspec(dllimport) void lua_pushcclosure(VM *,int (*)(VM *),int);
 __declspec(dllimport) void lua_setfield(VM *,int,const char *);
 
 static int canToggle(VM *L){
-    lua_pushinteger(L,!wakeBusy && !orderStage && (wake.phase<WakeLocal || !watch.active));
+    lua_pushinteger(L,!wakeBusy && !pollDepth && !orderStage && (wake.phase<WakeLocal || !watch.active));
     return 1;
 }
 __declspec(dllexport) int luaopen_Civ5NetSystemFixes(VM *L){

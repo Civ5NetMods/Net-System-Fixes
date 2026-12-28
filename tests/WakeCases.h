@@ -11,7 +11,7 @@ static U *__thiscall testBuild(void *self,U id){
     return m;
 }
 static void __thiscall testNotify(void *sender,void *msg,U seat){
-    if(orderStage && (!testSlice || testSlice->mode!=SliceRestart))wrong++;
+    if(orderStage && traceSlice.mode!=SliceRestart)wrong++;
     U *m=msg;
     if(sender!=net || m[12]!=roster[1] || !wakeBusy || m[4]!=0x72 || deliveries>=10)wrong++;
     if(deliveries<10)sequence[deliveries++]=seat;

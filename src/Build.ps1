@@ -22,7 +22,7 @@ try{
  & "$LLVM\llvm-dlltool.exe" -m i386 -k -d Lua.def -l Lua.lib
  if($LASTEXITCODE){throw 'Lua import'}
  @('LIBRARY kernel32.dll','EXPORTS','VirtualQuery@12','GetModuleHandleW@4','GetTickCount@0','CreateFileW@28','WriteFile@20','CloseHandle@4',
-   'GetCurrentThreadId@0','GetPrivateProfileIntW@16','GetModuleHandleExW@12','GetProcAddress@8','FreeLibrary@4') | Set-Content Kernel.def -Encoding ASCII
+   'GetCurrentThreadId@0','GetPrivateProfileIntW@16') | Set-Content Kernel.def -Encoding ASCII
  & "$LLVM\llvm-dlltool.exe" -m i386 -k -d Kernel.def -l Kernel.lib
  if($LASTEXITCODE){throw 'Kernel import'}
  @('LIBRARY user32.dll','EXPORTS','GetActiveWindow@0','IsIconic@4') | Set-Content User.def -Encoding ASCII

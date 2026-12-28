@@ -16,6 +16,7 @@ static U wakeWanted,wakeEnabled,wakeBusy,wakeAttempt,wakeTurn,wakeSession;
 static U recThread,recTurn,recSession,recProbe,recTokens[64];
 static int recRequested,recEnabled;
 static int recMemory(const void *p,U n);
+static U *recHost(U *host,U *n);
 #include "OrderedWake.h"
 static int recoveryRequested(void){
     W path[360];
@@ -78,6 +79,7 @@ static int recLoad(C5MLCall *f){
     const U *msg=f->self;
     wakeStop("wake cancelled by resync, turn",recTurn);
     if(msg[17]==msg[18])return 0;
+    sliceClear();
     watch.active=0;
     if(msg[0]!=(U)address(rec.slots[RecFull]-16) || msg[4]!=0x79 || msg[13]!=msg[14] ||
        !msg[17] || msg[18]<msg[17] || msg[19]<msg[18])return 0;

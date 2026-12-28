@@ -8,6 +8,11 @@ const loader=(override && !original)?override:['Net-Mod-Loader','civ5-mod-loader
 assert(loader,'Pass the loader source directory after the game directory');
 const {view,flip,driver}=require(path.resolve(loader,'tests/LayoutDriver.cjs'));
 const check=driver(__dirname);
+// The timer and recovery fixtures already use the full 40-word result.
+const orderDir=path.resolve(__dirname,'../out/order-profiles');
+fs.mkdirSync(orderDir,{recursive:true});
+fs.writeFileSync(path.join(orderDir,'LayoutCases.h'),'#include "../../tests/OrderLayoutCases.h"\n');
+const orderCheck=driver(orderDir);
 const game=process.argv[2];
 const frame=[0x531204,0xd0a20,0x739238,0x286d2a0,0x541518,0x2861084,0x5783504,0x578350c,0x73a2e0,0x73a2d8,
     0x73a2dc,0x2485320,0x2485324,0x2485330,0xc9c60,0x2485380,0xcde50,0x2485600,0xced50,0x2484880,0xcda10,0xc7710,0x100380,0x1483800];
@@ -16,6 +21,14 @@ for(const [name,slot,method,queues,reserve] of [
     ['CivilizationV_DX11.exe',0x56f3a0,0x273890,0x1493980,0x268c10],
     ['CivilizationV_Tablet.exe',0x571478,0x274350,0x1496980,null]]){
     const file=path.join(game,name),b=view(file),result=check(b);
+    const order=orderCheck(b);
+    assert(order.slice(0,7).every(Boolean),name+' ordered recovery paths');
+    assert.deepEqual(orderCheck(view(file,4096)),order.map(x=>x?x+4096:0));
+    for(const pos of order.slice(0,5))assert.equal(orderCheck(flip(b,pos))[0],0,pos.toString(16));
+    const duplicateFrame=Buffer.from(b);
+    b.copy(duplicateFrame,order[2]+4,order[2],order[2]+4);
+    assert.equal(orderCheck(duplicateFrame)[0],0);
+    console.log('PASS',name,'ordered signals, frame, poll, relocation and ambiguity');
     const controls={
         'CivilizationV.exe':[0x5b3144,0x5b2ba4,0x5b26a4,0x5b2690,0x5b27bc,0x541524,0x2853b84,0x408ca0],
         'CivilizationV_DX11.exe':[0x5c090c,0x5c02e0,0x5c07b8,0x5c07a4,0x5bfef8,0x54e85c,0x2863de4,0x3d9a70],

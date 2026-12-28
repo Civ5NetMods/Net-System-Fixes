@@ -109,8 +109,7 @@ __declspec(dllexport) unsigned __cdecl C5MLCompatibility(void){
     if(!assessed)return C5ML_COMPAT_UNKNOWN;
     int resync=timerEnabled;
     int missingBackground=(expectsFrame && !frameEnabled) || (frameEnabled && !lobby.Menu);
-    int partial=missingBackground || (recRequested && !recEnabled) || (wakeWanted && !wakeEnabled) ||
-                (rngWanted && !rngEnabled) || (orderWanted && !orderEnabled);
+    int partial=missingBackground || (liveBinding && (!recEnabled || !wakeEnabled || !rngEnabled || !orderEnabled));
     if(resync){
         Byte *core=GetModuleHandleW(L"CvGameCore_Expansion2.dll");
         if(core)resync=resolveCaller(core)!=0;
@@ -146,22 +145,22 @@ static const C5MLHooks *describeHooks(Byte *game,U (*lookup)(U,U)){
         exe=game;
         hooks[set.count++]=(C5MLHook){C5ML_AFTER_INT0,(void **)address(layout.FrameSlot),address(layout.FrameMethod),afterFrame};
     }
-    recRequested=game==GetModuleHandleW(0) && recoveryRequested();
-    if(recRequested && recoveryLayout(&image,&rec) &&
+    // Register recovery automatically. Only a host receiving its own full resync can arm it.
+    liveBinding=game==GetModuleHandleW(0);
+    if(liveBinding && recoveryLayout(&image,&rec) &&
        (!background || (layout.App==rec.app && layout.Network==rec.manager &&
                          layout.UpdateView==rec.methods[RecFrame]))){
         static const C5MLHandler handlers[]={recLoad,recOptions,recReady,recBarrier,recDone,recFrame};
         exe=game;recEnabled=1;recThread=GetCurrentThreadId();
-        int readyPath=(wakeWanted || rngWanted) && wakeLayout(&image,&rec,&wakePath) && wakeDispatchValid(&wakePath);
-        wakeEnabled=wakeWanted && readyPath;
-        rngEnabled=rngWanted && readyPath && rngLayout(&image,&rec,&wakePath,&rngPath) &&
+        wakeEnabled=wakeLayout(&image,&rec,&wakePath) && wakeDispatchValid(&wakePath);
+        rngEnabled=wakeEnabled && rngLayout(&image,&rec,&wakePath,&rngPath) &&
                    recMemory(address(rngPath.players),64*24) && recMemory(address(rngPath.context),4) &&
                    rngDispatchValid();
         for(U i=0;i<RecHooks;i++)
             hooks[set.count++]=(C5MLHook){C5ML_VOID_WORD,(void **)address(rec.slots[i]),
                                           address(rec.methods[i]),handlers[i]};
         // V1 has eight exclusive slots. Keep its ordinary wake intact.
-        if(lookup && orderWanted && rngEnabled && orderLayout(&image,&rec,&orderPath)){
+        if(lookup && rngEnabled && orderLayout(&image,&rec,&orderPath)){
             hooks[set.count++]=(C5MLHook){C5ML_VOID_WORD,(void **)address(orderPath.table+16),
                                           address(orderPath.slice),orderSignal};
             hooks[set.count++]=(C5MLHook){C5ML_VOID_WORD,(void **)address(orderPath.frameSlot),
@@ -170,16 +169,15 @@ static const C5MLHooks *describeHooks(Byte *game,U (*lookup)(U,U)){
     }
     if(!set.count)return 0;
     if(resync || background)queues=(U *)(game+(resync?t.queues:layout.queues));
-    liveBinding=game==GetModuleHandleW(0);
     return &set;
 }
 static void reportBinding(void){
     if(!liveBinding)return;
     report("compatible paths (1 resync, 2 background)",timerEnabled+2*frameEnabled);
-    if(recRequested)report("host resync diagnostics available",recEnabled);
-    if(wakeWanted)report("host resync wake available",wakeEnabled);
-    if(rngWanted)report("host RNG wake available",rngEnabled);
-    if(orderWanted)report("host ordered RNG wake available",orderEnabled);
+    report("host resync diagnostics available",recEnabled);
+    report("host resync wake available",wakeEnabled);
+    report("host RNG wake available",rngEnabled);
+    report("host ordered RNG wake available",orderEnabled);
     if(frameEnabled)report("dx9 lobby background available",lobby.Menu!=0);
 }
 __declspec(dllexport) const C5MLHooks *C5MLBindHooks(const C5MLHookService *s){
@@ -202,7 +200,7 @@ static void boundGroups(unsigned groups){
     if(!(groups&(1u<<TimerGroup)))timerEnabled=0;
     if(!(groups&(1u<<FrameGroup)))frameEnabled=0;
     if(!(groups&(1u<<RecoveryGroup)))recEnabled=wakeEnabled=rngEnabled=0;
-    orderEnabled=recEnabled && rngEnabled && orderWanted && (groups&(1u<<OrderGroup));
+    orderEnabled=recEnabled && rngEnabled && (groups&(1u<<OrderGroup));
     if(!timerEnabled && !frameEnabled)queues=0;
     reportBinding();
 }

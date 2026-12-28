@@ -1,6 +1,6 @@
 #pragma once
 #include "OrderedPoll.h"
-static U orderWanted,orderAt,orderStage;
+static U orderAt,orderStage;
 static int sameSlice(const SliceState *s){
     return s->thread==recThread && s->host==watch.host &&
            s->n==watch.n && s->session==recSession && s->counter==(U)(wordAt(rec.counters)+3);
@@ -40,7 +40,7 @@ static U orderCheck(SliceState *s,U now){
     return OrderReady;
 }
 static int orderWait(U now){
-    if(!orderWanted || !orderEnabled)return 0;
+    if(!orderEnabled)return 0;
     SliceState *s=&traceSlice;
     U start=orderStage,elapsed=now-orderAt,result=orderCheck(s,now);
     if(result==OrderFallback){

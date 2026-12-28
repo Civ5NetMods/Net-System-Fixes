@@ -2,7 +2,6 @@
 #define snap traceSlice
 static void prepareOrder(U turn){
     setupRng(turn,5,1);
-    orderWanted=1;
     orderEnabled=1;orderPath.count=RVA(signals+3);
     signals[2]=35;signals[3]=4;signals[4]=257;
     snap=(SliceState){.thread=recThread,.session=recSession,
@@ -120,7 +119,7 @@ static int orderedCases(void){
     sliceSignal(1,recThread,33,3,8,0,2,8,1);
     sliceSignal(1,recThread,33,3,8,1,2,8,1);
     EXPECT(!snap.clean);
-    orderWanted=0;orderEnabled=0;
+    orderEnabled=0;
     return 0;
 }
 #undef snap

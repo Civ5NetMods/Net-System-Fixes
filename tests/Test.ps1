@@ -11,6 +11,9 @@ if(!$LLVM){$LLVM=Split-Path (Get-Command llvm-dlltool.exe).Source}
 $flavor=if($Release){'official'}else{'lab'}
 $out=[IO.Path]::GetFullPath("$PSScriptRoot\..\out\$flavor")
 $dll=(Get-Item -LiteralPath "$out\package\Net System Fixes (v 1)\Civ5NetSystemFixes.dll").FullName
+if([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($dll)) -match 'GetPrivateProfile'){
+ throw 'Resync recovery must work without reading an INI file'
+}
 Push-Location $out
 try{
  ('#define RELEASE_PATH L"'+$dll.Replace('\','\\')+'"')|Set-Content Paths.h -Encoding UTF8
@@ -49,7 +52,8 @@ try{
  if($result -ne '0'){throw "Check failed at Host.c line $result"}
  'PASS DX9 background frame cadence, queues, disconnect, clock wrap, busy core, independent frame and timer bindings'
  'PASS passive resync monitoring, Flush at Ready, late barrier, stalled RNG, roster and completion'
- 'PASS ordered host readiness, late signal, timeout, cancellation, fallback, reentry, host slot change and disabled mode'
- 'PASS post-barrier retry, one missing comparison, real host identity, stale AI, late response and independent switches'
+ 'PASS automatic recovery without INI, independent recovery and ordering group conflicts'
+ 'PASS ordered host readiness, late signal, timeout, cancellation, fallback, reentry, host slot change and unavailable path'
+ 'PASS post-barrier retry, one missing comparison, real host identity, stale AI, late response and partial compatibility'
  'PASS 12 ABI 1/2 load/unload cycles, optional frame failure, 1.2M timer updates, reset, ordering, generations, capacity, malformed offsets, active and stale callbacks'
 }finally{Pop-Location}

@@ -5,32 +5,18 @@
 #include "RngLayout.h"
 #include "Wake.h"
 WIN U __stdcall GetCurrentThreadId(void);
-WIN U __stdcall GetPrivateProfileIntW(const W *,const W *,int,const W *);
 static RecoveryLayout rec;
 static Recovery watch;
 static Wake wake;
 static WakeLayout wakePath;
 static RngLayout rngPath;
-static U rngWanted,rngEnabled;
-static U wakeWanted,wakeEnabled,wakeBusy,wakeAttempt,wakeTurn,wakeSession;
+static U rngEnabled;
+static U wakeEnabled,wakeBusy,wakeAttempt,wakeTurn,wakeSession;
 static U recThread,recTurn,recSession,recProbe,recTokens[64];
-static int recRequested,recEnabled;
+static int recEnabled;
 static int recMemory(const void *p,U n);
 static U *recHost(U *host,U *n);
 #include "OrderedWake.h"
-static int recoveryRequested(void){
-    W path[360];
-    static const W suffix[]=L"\\My Games\\Sid Meier's Civilization 5\\NetSystemFixes.ini";
-    if(SHGetFolderPathW(0,5,0,0,path))return 0;
-    U n=0;
-    while(n<260 && path[n])++n;
-    if(n>=260)return 0;
-    for(U i=0;i<sizeof suffix/sizeof *suffix;i++)path[n+i]=suffix[i];
-    wakeWanted=GetPrivateProfileIntW(L"NetSystemFixes",L"ResyncWake",0,path)==1;
-    rngWanted=GetPrivateProfileIntW(L"NetSystemFixes",L"ResyncRngWake",0,path)==1;
-    orderWanted=rngWanted && GetPrivateProfileIntW(L"NetSystemFixes",L"OrderedRngWake",0,path)==1;
-    return wakeWanted || rngWanted || GetPrivateProfileIntW(L"NetSystemFixes",L"ResyncDiagnostics",0,path)==1;
-}
 static int recMemory(const void *p,U n){
     U a=(U)p;
     CivPage m;

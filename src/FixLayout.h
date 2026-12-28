@@ -104,6 +104,34 @@ static inline int frameLayout(const CivImage *im,FrameLayout *out){
         ciShape(im,out->DrainEvents,34,0xfe14908f,CIV_MOVES(firstMoves));
 }
 
+// Only the pre-ready part of a host reload needs a network-only update.
+// Check the GameView call through NetProxy before the view-ready branch,
+// and follow the unique store of the constructed clock into the same global.
+typedef struct {unsigned clockTable,tick;} LoadingLayout;
+static inline int loadingLayout(const CivImage *im,const FrameLayout *frame,unsigned proxySlot,LoadingLayout *out){
+    static const unsigned short tail[]={4,17},store[]={7,12,17},ctor[]={5};
+    unsigned end=frame->UpdateView+140;
+    if(proxySlot<0x74 || !ciIn(im->ro,proxySlot-0x74,0x78) ||
+       !ciShape(im,end,21,0xd56c0289,CIV_MOVES(tail)) ||
+       !ciShape(im,ciCall(im,end+3),1,0x460b3072,0,0) ||
+       !ciIn(im->code,end+21+ciWord(im->bytes+end+17),1))return 0;
+    unsigned table=0;
+    for(unsigned p=im->code.start;p+30<=im->code.end;p++){
+        if(im->bytes[p]!=0x85 || ciAbs(im,p+17)!=frame->Clock ||
+           !ciShape(im,p,30,0xcc723860,CIV_MOVES(store)))continue;
+        unsigned init=ciCall(im,p+6);
+        if(table || !ciIn(im->code,init,88) ||
+           !ciShape(im,init+66,22,0x1154960c,CIV_MOVES(ctor)))return 0;
+        table=ciAbs(im,init+71);
+        if((table&3) || !ciIn(im->ro,table,24))return 0;
+    }
+    if(!table)return 0;
+    unsigned tick=ciAbs(im,table+8);
+    if(!ciShape(im,tick,141,0x53cf256b,0,0) || !ciIn(im->code,ciAbs(im,table+20),1))return 0;
+    *out=(LoadingLayout){table,tick};
+    return 1;
+}
+
 // Multiplayer staging lives in the front end. Resolve its two foreground
 // updates independently so a UI change cannot disable the in-match path.
 typedef struct {unsigned Menu,UpdateMenu,UI,UpdateUI;} LobbyLayout;

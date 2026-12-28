@@ -52,6 +52,7 @@ __declspec(dllexport) const C5MLHooksV2 *fixtureGroups(Byte *game,void **slots){
     for(U i=0;i<RecHooks+2;i++)
         items[2+i]=(C5MLHook){C5ML_VOID_WORD,slots+i,slots[i],handlers[i]};
     liveBinding=recEnabled=wakeEnabled=rngEnabled=1;
+    loading.tick=0x4d4210;
     return shareHooks(&set);
 }
 __declspec(dllexport) unsigned fixtureRecovery(void){

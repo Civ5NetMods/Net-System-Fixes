@@ -39,6 +39,47 @@ static void beginLoad(U turn,U mode){
     clockValue+=500;
 }
 #include "WakeCases.h"
+// Exercise the actual x86 clock and proxy dispatch with a simulated host.
+static U clockTable[6],proxyTable[30],coreTable[234],clockData[22],proxyData,coreData;
+static U clockPtr,proxyPtr,coreRunning,netCalls;
+static Byte __thiscall testBusy(void *self){
+    if(self!=&coreData)wrong++;
+    return (Byte)coreRunning;
+}
+static void __thiscall testClock(void *self){
+    double delta=0.0625;
+    if(self!=clockData)wrong++;
+    __builtin_memcpy(clockData+4,&delta,sizeof delta);
+}
+static void __thiscall testProxy(void *self,float delta){
+    if(self!=&proxyData || delta!=0.0625f)wrong++;
+    ++netCalls;
+}
+static int loadingCase(void){
+    BackgroundView v={(Byte *)world,(Byte *)net,(Byte *)room,0};
+    coreTable[0x3a4/4]=(U)testBusy;
+    coreData=(U)coreTable;
+    world[0x1460/4]=(U)&coreData;
+    clockPtr=(U)clockData;clockData[0]=(U)clockTable;
+    clockTable[2]=(U)testClock;
+    proxyPtr=(U)&proxyData;proxyData=(U)proxyTable;
+    proxyTable[0x74/4]=(U)testProxy;
+    layout.App=rec.app;layout.Network=rec.manager;layout.GameView=0;
+    layout.Clock=RVA(&clockPtr);layout.NetProxy=RVA(&proxyPtr);
+    world[0]=(U)world;
+    loading=(LoadingLayout){RVA(clockTable),RVA(testClock)};
+    orderPath.frameSlot=RVA(proxyTable+0x74/4);orderPath.frame=RVA(testProxy);
+    EXPECT(liveView((Byte *)world,&v,clockValue)==LoadStep);
+    EXPECT(updateLoading((Byte *)world,&v,clockValue) && netCalls==1 && !wrong);
+    coreRunning=1;
+    EXPECT(!updateLoading((Byte *)world,&v,clockValue) && netCalls==1);
+    coreRunning=0;
+    proxyTable[0x74/4]=0;
+    EXPECT(!updateLoading((Byte *)world,&v,clockValue) && netCalls==1);
+    world[0]=world[0x1460/4]=0;
+    orderPath.frameSlot=orderPath.frame=0;
+    return 0;
+}
 __declspec(dllexport) int recoveryCases(void){
     exe=(Byte *)world;
     recThread=GetCurrentThreadId();
@@ -50,6 +91,21 @@ __declspec(dllexport) int recoveryCases(void){
     rec.lookup=RVA(findConnection);rec.counters=RVA(signals);
     rec.turnLock=RVA(&lockTurn);rec.flushCount=RVA(&flushCount);
 
+    // Only the original host, during its own reload, before local Ready.
+    BackgroundView bgView={(Byte *)world,(Byte *)net,(Byte *)room,0};
+    recEnabled=1;
+    load(7);EXPECT(!hostLoading(&bgView,clockValue));
+    int loadingResult=loadingCase();
+    if(loadingResult)return loadingResult;
+    EXPECT(hostLoading(&bgView,clockValue));
+    message(recReady,2,0);
+    EXPECT(hostLoading(&bgView,clockValue+75000));
+    EXPECT(!hostLoading(&bgView,clockValue+600001));
+    roster[9]--;EXPECT(!hostLoading(&bgView,clockValue));roster[9]++;
+    roster[2]=1;EXPECT(!hostLoading(&bgView,clockValue));roster[2]=0;
+    net[74]=1;EXPECT(!hostLoading(&bgView,clockValue));net[74]=0;
+    message(recReady,0,0);EXPECT(!hostLoading(&bgView,clockValue));
+    recEnabled=loading.tick=0;
     // Six players, first guest ready at 6578 ms with three Flush replies.
     load(8);EXPECT(watch.active);
     clockValue+=6578;flushCount=3;message(recReady,3,0);

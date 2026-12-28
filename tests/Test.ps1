@@ -51,6 +51,7 @@ try{
  if([int]$result -gt 1000){throw "Check failed at Background.c line $([int]$result-1000)"}
  if($result -ne '0'){throw "Check failed at Host.c line $result"}
  'PASS DX9 background frame cadence, queues, disconnect, clock wrap, busy core, independent frame and timer bindings'
+ 'PASS minimized host reload, 1094 ticks, transition, guest loss, local ready and foreground handoff'
  'PASS silent resync, single recovery outcome, late barrier, stalled RNG, roster and completion'
  'PASS automatic recovery without INI, independent recovery and ordering group conflicts'
  'PASS ordered host readiness, late signal, timeout, cancellation, fallback, reentry, host slot change and unavailable path'

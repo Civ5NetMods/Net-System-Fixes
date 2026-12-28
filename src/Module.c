@@ -68,6 +68,24 @@ static int coreBusy(Byte *core);
 static void runUpdate(U method,Byte *state,float seconds);
 #include "Background.h"
 #include "HostRecovery.h"
+static int hostLoading(const BackgroundView *v,U now){
+    if(!recEnabled || !loading.tick || GetCurrentThreadId()!=recThread ||
+       !watch.active || watch.seen[watch.host] || now-watch.started>600000 ||
+       (U)v->session!=recSession || wakeBusy || pollDepth)return 0;
+    U host,n;
+    return recHost(&host,&n)==(U *)v->session && host==watch.host && n==watch.n;
+}
+static int loadingTargets(Byte *clock,Byte *proxy){
+    if(!recMemory(clock,0x44) || field(clock,0)!=address(loading.clockTable) ||
+       pointerAt(loading.clockTable+8)!=address(loading.tick) ||
+       !recMemory(proxy,4) || field(proxy,0)!=address(orderPath.frameSlot-0x74) ||
+       !wakeMethodValid(orderPath.frameSlot,orderPath.frame))return 0;
+    return 1;
+}
+static void runProxy(Byte *proxy,float delta){
+    typedef void (__thiscall *Update)(void *,float);
+    ((Update)pointerAt(orderPath.frameSlot))(proxy,delta);
+}
 static void dispatch(U va,void *object){
     ((void (__thiscall *)(void *))address(va))(object);
 }
@@ -110,7 +128,8 @@ static int assessed,timerEnabled,frameEnabled,expectsFrame,liveBinding;
 __declspec(dllexport) unsigned __cdecl C5MLCompatibility(void){
     if(!assessed)return C5ML_COMPAT_UNKNOWN;
     int resync=timerEnabled;
-    int missingBackground=(expectsFrame && !frameEnabled) || (frameEnabled && !lobby.Menu);
+    int missingBackground=(expectsFrame && !frameEnabled) ||
+        (frameEnabled && (!lobby.Menu || (liveBinding && !loading.tick)));
     int partial=missingBackground || (liveBinding && (!recEnabled || !wakeEnabled || !rngEnabled || !orderEnabled));
     if(resync){
         Byte *core=GetModuleHandleW(L"CvGameCore_Expansion2.dll");
@@ -162,7 +181,9 @@ static const C5MLHooks *describeHooks(Byte *game,U (*lookup)(U,U)){
             hooks[set.count++]=(C5MLHook){C5ML_VOID_WORD,(void **)address(rec.slots[i]),
                                           address(rec.methods[i]),handlers[i]};
         // V1 has eight exclusive slots. Keep its ordinary wake intact.
-        if(lookup && rngEnabled && orderLayout(&image,&rec,&orderPath)){
+        int network=lookup && (background || rngEnabled) && orderLayout(&image,&rec,&orderPath);
+        if(background && network)loadingLayout(&image,&layout,orderPath.frameSlot,&loading);
+        if(network && rngEnabled){
             hooks[set.count++]=(C5MLHook){C5ML_VOID_WORD,(void **)address(orderPath.table+16),
                                           address(orderPath.slice),orderSignal};
             hooks[set.count++]=(C5MLHook){C5ML_VOID_WORD,(void **)address(orderPath.frameSlot),

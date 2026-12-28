@@ -6,6 +6,8 @@ typedef unsigned char Byte;
 static U now,steps,checks,trace,logged;
 static int lost,busy,disconnect;
 static Byte memory[0x5800000],app[0x1500],view[0x200],net[16],menu[8],ui[8];
+static Byte clockObject[0x58];
+static U loadingHost,proxyCalls;
 static U *queues;
 static U tickMs(void){return now;}
 static int lostInBackground(Byte *device){++checks;return device && lost;}
@@ -15,12 +17,31 @@ static void dispatch(U va,void *object);
 static void runUpdate(U method,Byte *state,float delta);
 #include "../src/Background.h"
 static C5MLCall call={app,0,{0},1};
+static int hostLoading(const BackgroundView *v,U at){
+    return loadingHost && at==now && v->session==net;
+}
+static int loadingTargets(Byte *clock,Byte *proxy){
+    return clock==clockObject && proxy==net;
+}
+static void runProxy(Byte *proxy,float delta){
+    if(proxy!=net || delta!=0.03125f)trace=0;
+    ++proxyCalls;
+    afterFrame(&call);
+}
 static void dispatch(U va,void *object){
+    if(va==loading.tick && object==clockObject){
+        double delta=0.03125;
+        __builtin_memcpy(clockObject+16,&delta,sizeof delta);
+        trace=trace*10+7;
+        return;
+    }
     U code=va==layout.Prepare && object==app?1:va==layout.DrainFirst && object==address(layout.FirstQueue)?2:
         va==layout.DrainCore && object==address(layout.CoreQueue)?3:va==layout.DrainView && object==address(layout.ViewQueue)?4:
         va==layout.DrainEvents && object==queues?5:9;
     trace=trace*10+code;
     if(code==5 && disconnect==1)*(Byte **)(app+0x6f0)=0;
+    if(code==5 && disconnect==6)*(Byte **)net=view;
+    if(code==5 && disconnect==7)loadingHost=0;
 }
 static void runUpdate(U method,Byte *state,float delta){
     U code=method==layout.UpdateView && state==view?6:
@@ -150,5 +171,32 @@ int backgroundTest(void){
     lost=0;tick(50);CHECK(!trace);
     lost=1;lobby.Menu=0;tick(50);CHECK(!trace);
     *(Byte **)(app+0x6f0)=view;tick(50);CHECK(trace==123456);
+
+    // Same stalled-frame cadence as the minimized host on turn 96.
+    // The proxy must run exactly once, with the clock delta, never UpdateView.
+    loading.tick=0x4d4210;
+    *(Byte **)address(layout.Clock)=clockObject;
+    U before=steps;
+    view[0x1c0]=0;
+    tick(63);CHECK(!trace && !proxyCalls);
+    loadingHost=1;
+    for(U i=0;i<1094;i++){
+        q[0]=0;tick(62+(i&1));
+        CHECK(trace==123457 && proxyCalls==i+1 && q[0]==128 && steps==before);
+    }
+    tick(49);CHECK(!trace && proxyCalls==1094);
+    tick(1);CHECK(trace==123457 && proxyCalls==1095);
+    view[0x1c0]=1;
+    *(Byte **)(net+8)=0;tick(50);CHECK(trace==123457 && proxyCalls==1096);
+    *(Byte **)(net+8)=net;
+    *(Byte **)(app+0x6f4)=menu;tick(50);CHECK(trace==123457 && proxyCalls==1097);
+    busy=1;tick(50);CHECK(trace==12457 && proxyCalls==1097);
+    busy=0;disconnect=6;tick(50);CHECK(trace==12345 && proxyCalls==1097);
+    *(Byte **)net=net;
+    disconnect=7;tick(50);CHECK(trace==12345 && proxyCalls==1097);
+    disconnect=0;tick(50);CHECK(!trace && proxyCalls==1097);
+    loadingHost=1;lost=0;tick(50);CHECK(!trace && proxyCalls==1097);
+    lost=1;*wordAt(layout.LastFrame)=now+50;tick(50);CHECK(!trace && proxyCalls==1097);
+    *(Byte **)(app+0x6f4)=0;tick(50);CHECK(trace==123456 && steps==before+1 && proxyCalls==1097);
     return 0;
 }

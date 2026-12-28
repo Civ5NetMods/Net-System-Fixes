@@ -84,6 +84,15 @@ for(const [name,slot,method,queues,reserve] of [
     console.log('PASS',name,'host resync diagnostics, shared paths, changed calls, counters, duplicate handler');
     assert.deepEqual(result.slice(0,3),[slot,method,queues]);
     if(name=='CivilizationV.exe'){
+        assert.deepEqual(order.slice(7,9),[0x6029a0,0x4d4210]);
+        const noLoad=order.map((x,i)=>i===7||i===8?0:x);
+        for(const pos of [0x100414,0x10040f+1,0xc4b82,0x4d5427,0x6029a8,0x4d426e])
+            assert.deepEqual(orderCheck(flip(b,pos)),noLoad,pos.toString(16));
+        const duplicateClock=Buffer.from(b);
+        b.copy(duplicateClock,0x1800,0xc4b71,0xc4b71+30);
+        duplicateClock.writeInt32LE(0x4d53e0-(0x1800+11),0x1800+7);
+        assert.deepEqual(orderCheck(duplicateClock),noLoad);
+        console.log('PASS DX9 resync clock, network path, damaged and duplicate bindings');
         assert.deepEqual(result.slice(4,4+frame.length),frame);
         assert.deepEqual(result.slice(28,32),[0x541f1c,0x104880,0x28491dc,0x2b09f0]);
         for(const i of [0xd0c23,0xd0c23+37,0x104880,0x104880+15,0x104750+2,0x2b09f0+187,0x2b09f0+469]){

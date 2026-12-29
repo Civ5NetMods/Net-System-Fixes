@@ -74,6 +74,19 @@ for(const [name,slot,method,queues,reserve] of [
     console.log('PASS',name,'isolated readiness retry, constructor, session, observer, ambiguity and counters');
     const force=b.readUInt32LE(result[32])-0x400000;
     const flush=result[39], init=flush+17+b.readInt32LE(flush+13),test=flush+42+b.readInt32LE(flush+38);
+    const [pollEnd,sessionUpdate,channel,noop]=order.slice(9,13);
+    const targetAt=p=>b.readUInt32LE(p)-0x400000;
+    assert.ok(noop && pollEnd && sessionUpdate && channel);
+    assert.equal(pollEnd,order[4]+30);
+    assert.equal(channel,targetAt(table+0x40));
+    assert.equal(sessionUpdate,targetAt(table+0x54));
+    const noGuard=order.map((x,i)=>i>=9 && i<13?0:x);
+    for(const pos of [channel+48,sessionUpdate+31,targetAt(noop+16),targetAt(noop+4)+8,targetAt(targetAt(noop+4)+9)])
+        assert.deepEqual(orderCheck(flip(b,pos)),noGuard);
+    const duplicateNoop=Buffer.from(b);
+    b.copy(duplicateNoop,noop+0x1000,noop,noop+20);
+    assert.deepEqual(orderCheck(duplicateNoop),noGuard);
+    console.log('PASS',name,'Flush poll, sequence assignment and unique empty NetworkReady handler');
     for(const i of [force+0x314+160,force+0x15f+31,result[34],flush+3,flush+62,init+24,test+17,test+9]){
         const changed=check(flip(b,i));
         assert.equal(changed[32],0);assert.deepEqual(changed.slice(0,32),noRng.slice(0,32));

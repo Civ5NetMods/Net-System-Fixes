@@ -2,6 +2,7 @@
 #include "RecoveryLayout.h"
 #include "Recovery.h"
 #include "WakeLayout.h"
+#include "FlushLayout.h"
 #include "RngLayout.h"
 #include "Wake.h"
 WIN U __stdcall GetCurrentThreadId(void);
@@ -54,6 +55,7 @@ static int recRoster(U *session,U host,U n,int start){
     }
     return present==n;
 }
+#include "FlushGuard.h"
 // Only report the outcome of an actual attempt. A normal resync stays silent.
 static void wakeStop(const char *outcome){
     releaseSlice();
@@ -66,6 +68,7 @@ static int recLoad(C5MLCall *f){
     const U *msg=f->self;
     wakeStop("recovery cancelled by resync, turn");
     if(msg[17]==msg[18])return 0;
+    flushGuard=(FlushGuard){0};
     sliceClear();
     watch.active=0;
     if(msg[0]!=(U)address(rec.slots[RecFull]-16) || msg[4]!=0x79 || msg[13]!=msg[14] ||

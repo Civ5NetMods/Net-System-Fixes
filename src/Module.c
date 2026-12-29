@@ -124,13 +124,14 @@ static int timer(C5MLCall *f){
     if(index>1)return 0;
     return resyncUpdate(queues+(0xc80+index*0x800180)/4,f->args[0]);
 }
-static int assessed,timerEnabled,frameEnabled,expectsFrame,liveBinding;
+static int assessed,timerEnabled,frameEnabled,expectsFrame,liveBinding,flushEnabled;
 __declspec(dllexport) unsigned __cdecl C5MLCompatibility(void){
     if(!assessed)return C5ML_COMPAT_UNKNOWN;
     int resync=timerEnabled;
     int missingBackground=(expectsFrame && !frameEnabled) ||
         (frameEnabled && (!lobby.Menu || (liveBinding && !loading.tick)));
-    int partial=missingBackground || (liveBinding && (!recEnabled || !wakeEnabled || !rngEnabled || !orderEnabled));
+    int partial=missingBackground || (liveBinding &&
+        (!recEnabled || !wakeEnabled || !rngEnabled || !orderEnabled || !flushEnabled));
     if(resync){
         Byte *core=GetModuleHandleW(L"CvGameCore_Expansion2.dll");
         if(core)resync=resolveCaller(core)!=0;
@@ -142,7 +143,7 @@ __declspec(dllexport) unsigned __cdecl C5MLCompatibility(void){
     return C5ML_COMPAT_OK;
 }
 static const C5MLHooks *describeHooks(Byte *game,U (*lookup)(U,U)){
-    static C5MLHook hooks[4+RecHooks];
+    static C5MLHook hooks[6+RecHooks];
     static C5MLHooks set={sizeof set,C5ML_HOOK_ABI,0,hooks,0};
     if(!game || set.count)return 0;
     CivImage image;
@@ -189,6 +190,12 @@ static const C5MLHooks *describeHooks(Byte *game,U (*lookup)(U,U)){
             hooks[set.count++]=(C5MLHook){C5ML_VOID_WORD,(void **)address(orderPath.frameSlot),
                                           address(orderPath.frame),orderFrame};
         }
+        if(lookup && flushLayout(&image,&rec,&flushPath)){
+            hooks[set.count++]=(C5MLHook){C5ML_VOID_WORD,(void **)address(rec.session+0x54),
+                                          address(flushPath.update),flushPoll};
+            hooks[set.count++]=(C5MLHook){C5ML_VOID_PTR_WORD_WORD,(void **)address(rec.session+0x40),
+                                          address(flushPath.direct),flushLocal};
+        }
     }
     if(!set.count)return 0;
     if(resync || background)queues=(U *)(game+(resync?t.queues:layout.queues));
@@ -205,13 +212,14 @@ __declspec(dllexport) const C5MLHooks *C5MLBindHooks(const C5MLHookService *s){
     if(set)reportBinding();
     return set;
 }
-enum { TimerGroup=1, FrameGroup, RecoveryGroup, OrderGroup };
+enum { TimerGroup=1, FrameGroup, RecoveryGroup, OrderGroup, FlushGroup };
 __declspec(dllexport) const char *C5MLGroupName(unsigned group,int ru){
     switch(group){
     case TimerGroup:return ru?"Обновление таймера":"Timer updates";
     case FrameGroup:return ru?"Работа в фоне (DX9)":"Background updates (DX9)";
     case RecoveryGroup:return ru?"Восстановление при ресинке":"Resync recovery";
     case OrderGroup:return ru?"Подготовка сетевых шагов":"Network step preparation";
+    case FlushGroup:return ru?"Ожидание ответов при ресинке":"Resync reply wait";
     default:return 0;
     }
 }
@@ -220,11 +228,12 @@ static void boundGroups(unsigned groups){
     if(!(groups&(1u<<FrameGroup)))frameEnabled=0;
     if(!(groups&(1u<<RecoveryGroup)))recEnabled=wakeEnabled=rngEnabled=0;
     orderEnabled=recEnabled && rngEnabled && (groups&(1u<<OrderGroup));
+    flushEnabled=recEnabled && (groups&(1u<<FlushGroup));
     if(!timerEnabled && !frameEnabled)queues=0;
     reportBinding();
 }
 static const C5MLHooksV2 *shareHooks(const C5MLHooks *set){
-    static C5MLRule rules[4+RecHooks];
+    static C5MLRule rules[6+RecHooks];
     static C5MLHooksV2 shared={sizeof shared,C5ML_SHARED_ABI,0,0,0,rules,boundGroups};
     if(!set)return 0;
     shared.items=set->items;shared.count=set->count;
@@ -233,6 +242,8 @@ static const C5MLHooksV2 *shareHooks(const C5MLHooks *set){
         C5MLHandler h=set->items[i].handle;
         if(h==timer)rules[i]=(C5MLRule){C5ML_FILTER,0,0,TimerGroup};
         else if(h==afterFrame)rules[i]=(C5MLRule){C5ML_OBSERVE_AFTER,0,0,FrameGroup};
+        else if(h==flushPoll)rules[i]=(C5MLRule){C5ML_OBSERVE_BEFORE,0,0,FlushGroup};
+        else if(h==flushLocal)rules[i]=(C5MLRule){C5ML_FILTER,0,0,FlushGroup};
         else if(h==orderSignal || h==orderFrame)rules[i]=(C5MLRule){C5ML_COOPERATIVE,0,0,OrderGroup};
         else rules[i]=(C5MLRule){C5ML_OBSERVE_BEFORE,0,0,RecoveryGroup};
     }

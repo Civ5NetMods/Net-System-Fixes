@@ -91,6 +91,43 @@ __declspec(dllexport) int recoveryCases(void){
     rec.lookup=RVA(findConnection);rec.counters=RVA(signals);
     rec.turnLock=RVA(&lockTurn);rec.flushCount=RVA(&flushCount);
 
+    // The local channel differs from the slot. The real Flush counter
+    // must not change even if the host is the only one answering.
+    flushPath=(FlushLayout){12,0,0,16};
+    peer[0][4]=91;
+    U noop[12]={(U)address(16)};
+    C5MLCall outgoing={room,0,{(U)noop,91,1},0};
+    C5MLCall poll={room,address(12),{0},0};
+    recEnabled=1;
+    EXPECT(!flushPoll(&poll) && !flushLocal(&outgoing));
+    load(77);flushCount=1;
+    for(U i=0;i<127;i++)EXPECT(!flushPoll(&poll));
+    EXPECT(!testYields && !flushPoll(&poll) && testYields==1);
+    for(U i=0;i<8;i++)EXPECT(!flushLocal(&outgoing));
+    for(U i=0;i<10000;i++)EXPECT(flushLocal(&outgoing));
+    EXPECT(logged(1,77,"resync local ready burst, turn") && flushCount==1);
+    outgoing.args[1]=111;EXPECT(!flushLocal(&outgoing));outgoing.args[1]=91;
+    noop[4]=0x7b;EXPECT(!flushLocal(&outgoing));noop[4]=0;
+    noop[0]++;EXPECT(!flushLocal(&outgoing));noop[0]--;
+    roster[2]++;EXPECT(!flushLocal(&outgoing));roster[2]--;
+    clockValue+=1250;EXPECT(!flushLocal(&outgoing) && flushLocal(&outgoing));
+    clockValue+=8750;
+    EXPECT(!flushPoll(&poll) && !flushPoll(&poll) && testYields==3);
+    EXPECT(logged(2,1,"resync waiting after 10s, flush replies"));
+    flushCount=6;
+    EXPECT(!flushLocal(&outgoing) && !flushPoll(&poll) && !flushGuard.active);
+    EXPECT(logged(3,10001,"resync local ready duplicates suppressed"));
+    flushCount=1;
+    EXPECT(!flushPoll(&poll) && flushGuard.active);
+    poll.args[0]=1;EXPECT(!flushPoll(&poll) && !flushGuard.active);
+    poll.args[0]=0;poll.caller=0;EXPECT(!flushPoll(&poll) && !flushGuard.active);
+    poll.caller=address(12);
+    load(78);
+    for(U i=0;i<150;i++){clockValue+=2;EXPECT(!flushPoll(&poll));}
+    EXPECT(testYields==3);
+    message(recReady,0,0);
+    EXPECT(!flushPoll(&poll) && !flushGuard.active && !flushLocal(&outgoing));
+    flushCount=logCount=peer[0][4]=0;
     // Only the original host, during its own reload, before local Ready.
     BackgroundView bgView={(Byte *)world,(Byte *)net,(Byte *)room,0};
     recEnabled=1;

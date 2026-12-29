@@ -145,24 +145,28 @@ static int exercise(VM *L){
         lua_settop(L,0);
     }
     // Both recovery paths and ordered preparation are automatic. Check each group independently.
-    static void *events[8];
-    for(U fail=0;fail<3;fail++){
+    static void *events[10];
+    for(U fail=0;fail<4;fail++){
         void *module=LoadLibraryW(MODULE_PATH);
         CHECK(module);
         const C5MLHooksV2 *(*groups)(unsigned char *,void **)=GetProcAddress(module,"fixtureGroups");
         unsigned (*active)(void)=GetProcAddress(module,"fixtureRecovery");
         CHECK(groups && active);
-        for(U i=0;i<8;i++)events[i]=image+100+i;
+        for(U i=0;i<10;i++)events[i]=image+100+i;
         const C5MLHooksV2 *set=groups(image,events);
-        CHECK(set && set->count==10);
+        CHECK(set && set->count==12);
         for(U i=2;i<8;i++)CHECK(set->rules[i].phase==C5ML_OBSERVE_BEFORE && set->rules[i].group==3);
         for(U i=8;i<10;i++)CHECK(set->rules[i].phase==C5ML_COOPERATIVE && set->rules[i].group==4);
+        CHECK(set->rules[10].phase==C5ML_OBSERVE_BEFORE && set->rules[10].group==5);
+        CHECK(set->rules[11].phase==C5ML_FILTER && set->rules[11].group==5);
         if(fail==1)events[5]=0;
         if(fail==2)events[7]=0;
+        if(fail==3)events[9]=0;
         CHECK(c5mlAttachV2(&bindings,&rt.lifetime,set,"NetSystemFixes"));
-        CHECK(bindings.count==(fail==1?4u:fail==2?8u:10u));
+        CHECK(bindings.count==(fail==1?6u:fail?10u:12u));
         CHECK(active()==(fail==1?0u:fail==2?7u:15u));
         CHECK(reportIs(module,fail?C5ML_COMPAT_PARTIAL:C5ML_COMPAT_OK));
+        if(fail==3)CHECK(events[8]==image+108 && !events[9]);
         if(fail==1){
             for(U i=0;i<5;i++)CHECK(events[i]==image+100+i);
             CHECK(!events[5]);

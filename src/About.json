@@ -1,4 +1,4 @@
 {
-  "ru": "Набор системных исправлений и улучшений для сетевой игры в Civilization V. Работает через Net Mod Loader.",
-  "en": "A collection of system-level fixes and improvements for Civilization V multiplayer. Powered by Net Mod Loader."
+  "ru": "Если вы хост, мод исправляет зависание игры при рассинхронизации. В партиях от трёх игроков он также пытается вернуть в игру гостя, зависшего во время ресинка. В DX9 можно свернуть полноэкранную игру, пока остальные ходят или собираются в лобби.",
+  "en": "If you’re hosting, the mod fixes a freeze when the game goes out of sync. In games with at least three players, it also tries to bring back a guest who gets stuck during a resync. In DX9, you can minimize the fullscreen game while others take their turns or join the lobby."
 }

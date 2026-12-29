@@ -1,13 +1,17 @@
-# Net System Fixes v0.2.3
+# Net System Fixes v0.3.0
 
-## Что изменилось
+## Русский
 
-В полноэкранном режиме DX9 лобби продолжает работать, когда вы сворачиваете игру. Пока у хоста игра свёрнута, другие игроки могут подключаться, писать в чат, выбирать нации и отмечать готовность. Если после обновления игры часть исправлений недоступна, Net Mod Loader 0.9.12 покажет предупреждение.
+Если один из игроков завис во время ресинка, мод у хоста автоматически пытается вернуть его в игру. Для этого в партии должно быть хотя бы три игрока. Восстановление удаётся не всегда.
 
-В главном меню Civilization V откройте «Сетевые модификации», обновите список и выберите обновление Net System Fixes. Для ручной установки закройте игру и распакуйте **NetSystemFixes.zip** в `Документы\My Games\Sid Meier's Civilization 5\MODS`. Требуется [Net Mod Loader](https://github.com/Civ5NetMods/Net-Mod-Loader/releases/latest).
+В полноэкранном режиме DX9 ресинк продолжается, даже если хост свернул игру.
 
-## What's new
+Сначала обновите [Net Mod Loader до версии 1.0.0](https://github.com/Civ5NetMods/Net-Mod-Loader/releases/latest), затем обновите Net System Fixes через «Сетевые модификации» в главном меню. Гостям устанавливать мод не нужно.
 
-The lobby stays active when you minimize the game in fullscreen DX9. Players can join, chat, choose civilizations and ready up while the host’s window is minimized. Net Mod Loader 0.9.12 warns you if a game update makes some fixes unavailable.
+## English
 
-Open Multiplayer Mods in the Civilization V main menu, refresh the list and update Net System Fixes. To install manually, close the game and extract **NetSystemFixes.zip** into `Documents\My Games\Sid Meier's Civilization 5\MODS`. Requires [Net Mod Loader](https://github.com/Civ5NetMods/Net-Mod-Loader/releases/latest).
+If one player gets stuck during a resync, the host’s mod automatically tries to get them back into the game. This requires at least three players. Recovery isn’t always possible.
+
+In fullscreen DX9, resyncs continue even when the host minimizes the game.
+
+Update [Net Mod Loader to version 1.0.0](https://github.com/Civ5NetMods/Net-Mod-Loader/releases/latest) first, then update Net System Fixes through **Multiplayer Mods** in the main menu. Guests don’t need to install the mod.

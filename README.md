@@ -4,7 +4,7 @@
 
 A collection of system-level fixes and improvements for Civilization V multiplayer. Powered by [Net Mod Loader](https://github.com/Civ5NetMods/Net-Mod-Loader).
 
-[Русский](#русский) · [English](#english) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3859486972)
+[Русский](#русский) · [English](#english) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3859486972) · [Лицензия / License](LICENSE)
 
 ## Русский
 

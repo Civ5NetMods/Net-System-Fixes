@@ -33,6 +33,8 @@ The separate `dx9 lobby background available` flag confirms that both front-end 
 
 ## Manual verification
 
+- In a network game, open the gift menu for a city-state. During a game data refresh, check that you can still choose an amount. Use Back and check that the menu stays closed. Give one gift and verify that the treasury drops by the selected amount only once.
+
 - In a network game, open the kick dialog from the player list and cancel it. Check that the names and icons of other players dim when they finish a turn and brighten when they cancel readiness. Repeat after confirming a kick in a test game. Leave the ping display unchanged during both checks.
 
 - Host an open Internet lobby in fullscreen DX9. Minimize before anyone joins. From another PC, join, chat, change civilization, toggle ready, leave and rejoin. Restore the host window and verify the roster, chat and readiness. Check for `lobby background steps` in `Logs/NetSystemFixes.log`. Repeat with a guest already present. The background loop stops at a pending state transition. Restore the window for the normal loading sequence.

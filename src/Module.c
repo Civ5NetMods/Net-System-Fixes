@@ -174,10 +174,10 @@ static const C5MLHooks *describeHooks(Byte *game,U (*lookup)(U,U)){
                          layout.UpdateView==rec.methods[RecFrame]))){
         static const C5MLHandler handlers[]={recLoad,recOptions,recReady,recBarrier,recDone,recFrame};
         exe=game;recEnabled=1;recThread=GetCurrentThreadId();
-        wakeEnabled=wakeLayout(&image,&rec,&wakePath) && wakeDispatchValid(&wakePath);
+        wakeEnabled=wakeLayout(&image,&rec,&wakePath) && wakeDispatchValid(&wakePath) &&
+                    recMemory(address(wakePath.context),4);
         rngEnabled=wakeEnabled && rngLayout(&image,&rec,&wakePath,&rngPath) &&
-                   recMemory(address(rngPath.players),64*24) && recMemory(address(rngPath.context),4) &&
-                   rngDispatchValid();
+                   recMemory(address(rngPath.players),64*24) && rngDispatchValid();
         for(U i=0;i<RecHooks;i++)
             hooks[set.count++]=(C5MLHook){C5ML_VOID_WORD,(void **)address(rec.slots[i]),
                                           address(rec.methods[i]),handlers[i]};
@@ -261,7 +261,7 @@ __declspec(dllimport) void lua_pushcclosure(VM *,int (*)(VM *),int);
 __declspec(dllimport) void lua_setfield(VM *,int,const char *);
 
 static int canToggle(VM *L){
-    lua_pushinteger(L,!wakeBusy && !pollDepth && !orderStage && (wake.phase<WakeLocal || !watch.active));
+    lua_pushinteger(L,recoveryCanToggle());
     return 1;
 }
 __declspec(dllexport) int luaopen_Civ5NetSystemFixes(VM *L){

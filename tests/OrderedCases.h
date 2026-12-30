@@ -17,7 +17,7 @@ static void sliceDispatch(U slot,U seq){
     if(++signals[3]==roster[9]){signals[3]=0;signals[2]++;signals[4]=256;}
 }
 static void __thiscall originalNetwork(void *m,U dt){
-    if(m!=net || dt!=0x3c800000u || !pollDepth)wrong++;
+    if(m!=net || dt!=0x3c800000u || !pollDepth || recoveryCanToggle())wrong++;
     ++polls;
     if(polls==1){
         if(!orderFrame(&frameCall.call))wrong++;
@@ -93,7 +93,8 @@ static int orderedCases(void){
     prepareOrder(92);orderEnabled=0;advanceWake(1000);EXPECT(deliveries==1 && !orderStage);
     prepareOrder(93);snap.thread++;advanceWake(1000);EXPECT(deliveries==1 && !orderStage);
     message(recDone,0,0);EXPECT(!watch.active && !wake.phase);
-    prepareOrder(94);advanceWake(1000);clockValue+=SliceBudget;
+    prepareOrder(94);advanceWake(1000);EXPECT(!recoveryCanToggle());
+    clockValue+=SliceBudget;EXPECT(recoveryCanToggle());
     EXPECT(!orderFrame(&frameCall.call) && !snap.mode && polls==3);
     prepareOrder(95);advanceWake(1000);roster[2]=2;
     EXPECT(!orderFrame(&frameCall.call) && !snap.mode);roster[2]=0;

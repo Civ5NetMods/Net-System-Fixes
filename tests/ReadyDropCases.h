@@ -61,7 +61,9 @@ static int dropCases(void){
     advanceWake(100);advanceWake(1000);
     EXPECT(aiSent==1 && !deliveries && signals[10]==5 && !signals[0] && aiTurn==~0u);
     EXPECT(logged(before+1,131,"ready drop repeating host AI completion, turn"));
+    EXPECT(!recoveryCanToggle());
     for(U i=0;i<6;i++)if(i!=3)message(recBarrier,i,0);
+    EXPECT(recoveryCanToggle());
     message(recDone,0,0);
     EXPECT(logged(before+2,131,"ready drop barrier completed, turn") && !watch.active);
     dropFixture(131,0);advanceWake(5100);EXPECT(!aiSent);
@@ -87,6 +89,22 @@ static int dropCases(void){
     dropFixture(156,0);emptyResync(0);advanceWake(5100);EXPECT(!aiSent && !readyDrop.phase);
     dropFixture(155,0);advanceWake(5100);advanceWake(16000);advanceWake(100);
     EXPECT(aiSent==1 && !deliveries && !readyDrop.phase && !wrong && !refs);
+    for(U trial=0;trial<5;trial++){
+        dropFixture(220+trial,7);
+        if(trial==1)clockValue+=5100;else advanceWake(5100);
+        EXPECT(!aiSent && readyDrop.phase==DropSecond && recoveryCanToggle());
+        clockValue+=trial==4?5400:100;
+        options(2);
+        if(trial==2)peer[2][4]++;
+        if(trial==3)message(recBarrier,1,0);
+        advanceWake(4900);EXPECT(!aiSent);
+        advanceWake(200);advanceWake(200);
+        EXPECT(aiSent==(trial<2) && !deliveries);
+        if(trial<2){
+            EXPECT(readyDrop.phase==DropSent && !recoveryCanToggle());
+            clockValue+=WakeTimeout;EXPECT(recoveryCanToggle());
+        }else EXPECT(!readyDrop.phase);
+    }
     rngPath.send=RVA(testAI);
     return 0;
 }

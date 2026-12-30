@@ -58,21 +58,21 @@ static U rngMissing(void){
     }
     return missing;
 }
-static int rngExecutable(U p){
+static int wakeExecutable(U p){
     CivPage m;
     return p>=65536 && VirtualQuery((void *)p,&m,sizeof m)==sizeof m &&
            m.state==0x1000 && m.type==0x1000000 && !(m.protect&0x100) && (m.protect&0xf0);
 }
-static int rngCurrent(void){
+static int wakeCurrent(void){
     typedef U *(__cdecl *GameRef)(U *);
     typedef U (__stdcall *Getter)(U *);
     typedef void (__stdcall *Release)(U *);
-    if(!rngExecutable(*wordAt(rngPath.context)))return 0;
+    if(!wakeExecutable(*wordAt(wakePath.context)))return 0;
     U *game=0;
-    ((GameRef)address(rngPath.game))((U *)&game);
+    ((GameRef)address(wakePath.game))((U *)&game);
     U *v=recMemory(game,4)?(U *)game[0]:0;
-    if(!recMemory(v,24) || !rngExecutable(v[1]))return 0;
-    int ok=rngExecutable(v[3]) && rngExecutable(v[5]) &&
+    if(!recMemory(v,24) || !wakeExecutable(v[1]))return 0;
+    int ok=wakeExecutable(v[3]) && wakeExecutable(v[5]) &&
            ((Getter)v[3])(game)==watch.host && ((Getter)v[5])(game)==recTurn;
     ((Release)v[1])(game);
     return ok;
@@ -90,8 +90,8 @@ static U *wakeContext(C5MLCall *f,int initial){
        *wordAt(rec.flushCount)!=n || c[0]!=(initial && !rng?n-1:0) ||
        !!flags[22]!=initial)return 0;
     if(rng && (!rngEnabled || wake.rngSlot>=64 || rngMissing()!=wake.rngSlot ||
-               !wakeDispatchValid(&wakePath) || !rngDispatchValid() || !rngCurrent()))return 0;
-    if(*wordAt(wakePath.aiTurn)!=(initial?recTurn:~0u))return 0;
+               !wakeDispatchValid(&wakePath) || !rngDispatchValid()))return 0;
+    if(*wordAt(wakePath.aiTurn)!=(initial?recTurn:~0u) || !wakeCurrent())return 0;
     return session;
 }
 static void wakeFrame(C5MLCall *f,U now){

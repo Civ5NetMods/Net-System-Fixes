@@ -57,7 +57,7 @@ static int recRoster(U *session,U host,U n,int start){
 }
 #include "FlushGuard.h"
 static int rngDispatchValid(void);
-static int rngCurrent(void);
+static int wakeCurrent(void);
 #include "ReadyDrop.h"
 // Only report the outcome of an actual attempt. A normal resync stays silent.
 static void wakeStop(const char *outcome){
@@ -127,18 +127,38 @@ static int recDone(C5MLCall *f){return recMessage(f,RecDone);}
 
 #include "WakeHost.h"
 
+static int recExpired(U now){
+    return now-watch.started>600000 || (watch.ready==watch.n && now-watch.lastReady>REC_WINDOW);
+}
+// The menu can ask after in-game frames have stopped. Never mutate state
+// here, and never permit unloading from inside a send or network poll.
+static int recoveryCanToggle(void){
+    if(wakeBusy || pollDepth)return 0;
+    U now=tickMs();
+    if(!watch.active || recExpired(now))return 1;
+    if(orderStage && now-orderAt<SliceBudget)return 0;
+    if(readyDrop.phase==DropSent)
+        return readyDrop.barriers+1==watch.n || now-readyDrop.at>WakeTimeout;
+    return wake.phase<WakeLocal || wake.phase==WakeFollow || now-wake.at>WakeTimeout;
+}
 static int recFrame(C5MLCall *f){
     if(GetCurrentThreadId()!=recThread || !watch.active || wakeBusy)return 0;
     U now=tickMs();
     if(now-recProbe<(orderStage==SlicePrepare?16u:100u))return 0;
     recProbe=now;
-    if(now-watch.started>600000 || (watch.ready==watch.n && now-watch.lastReady>REC_WINDOW)){
+    if(recExpired(now)){
+        dropStop("ready drop recovery timed out, turn");
         wakeStop("recovery timed out, turn");
         watch.active=0;return 0;
     }
     if(watch.ready!=watch.n)return 0;
     if(readyDrop.phase>=DropSecond){
         dropFrame(f,now);
+        return 0;
+    }
+    // The start deadline never shortens a retry already in flight.
+    if(now-watch.lastReady>WakeTimeout && wake.phase<=WakeWatch){
+        if(wake.phase==WakeWatch)wakeStop("recovery timed out, turn");
         return 0;
     }
     if(watch.reported){
@@ -155,9 +175,12 @@ static int recFrame(C5MLCall *f){
     U *session=recHost(&host,&n);
     Byte *app=pointerAt(rec.app);
     if(!session || !recRoster(session,host,n,0) || c[10]!=n || *wordAt(rec.turnLock)!=~0u ||
-       !app || field(app,0x6f0)!=f->self){
+       !recMemory(app,0x6f4) || field(app,0x6f0)!=f->self){
         watch.active=0;return 0;
     }
+    // A partial comparison can still make progress. Commit to one missing
+    // guest only after the count reaches n-1, then start the stability timer.
+    if(reason==REC_RNG && c[1]<n-1)return 0;
     watch.reported=reason;
     if(reason==REC_RNG && rngEnabled && wake.phase==WakeWatch){
         wake.at=now;

@@ -79,7 +79,7 @@ static int dropAccept(U kind,U id,U opt,U now){
     ++readyDrop.barriers;
     return 1;
 }
-static int dropCanSend(C5MLCall *f){
+static int dropContextValid(C5MLCall *f){
     Byte *app=pointerAt(rec.app);
     const U *c=wordAt(rec.counters);
     const Byte *flags=(const Byte *)c;
@@ -88,10 +88,10 @@ static int dropCanSend(C5MLCall *f){
        flags[19] || flags[22] || flags[23] || flags[32] ||
        *wordAt(rec.turnLock)!=~0u || *wordAt(wakePath.aiTurn)!=~0u ||
        *wordAt(rec.flushCount)!=watch.n || !recMemory(app,0x6f4) || field(app,0x6f0)!=f->self ||
-       !dropRoster(0) || !rngDispatchValid() || !rngCurrent())return 0;
+       !dropRoster(0) || !rngDispatchValid() || !wakeCurrent())return 0;
     for(U i=0;i<64;i++){
         if(!watch.seen[i] || i==readyDrop.missing)continue;
-        if(readyDrop.profile[i]!=WakeProfile || *wordAt(rngPath.players+i*24+4)!=recTurn)return 0;
+        if(*wordAt(rngPath.players+i*24+4)!=recTurn)return 0;
     }
     return 1;
 }
@@ -102,7 +102,11 @@ static void dropFrame(C5MLCall *f,U now){
     }
     if(now-watch.lastReady>WakeTimeout){readyDrop.phase=DropOff;return;}
     if(now-readyDrop.at<REC_WAIT)return;
-    if(!dropCanSend(f)){readyDrop.phase=DropOff;return;}
+    if(!dropContextValid(f)){readyDrop.phase=DropOff;return;}
+    // A valid prefix can still complete. Each option restarts the quiet
+    // interval, but never extends the deadline anchored to the last Ready.
+    for(U i=0;i<64;i++)
+        if(watch.seen[i] && i!=readyDrop.missing && readyDrop.profile[i]!=WakeProfile)return;
     wakeAttempt=1;wakeTurn=recTurn;wakeSession=recSession;
     readyDrop.phase=DropSent;readyDrop.at=now;
     wakeBusy=1;

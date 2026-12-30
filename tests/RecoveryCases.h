@@ -112,8 +112,19 @@ __declspec(dllexport) int recoveryCases(void){
     roster[2]++;EXPECT(!flushLocal(&outgoing));roster[2]--;
     clockValue+=1250;EXPECT(!flushLocal(&outgoing) && flushLocal(&outgoing));
     clockValue+=8750;
-    EXPECT(!flushPoll(&poll) && !flushPoll(&poll) && testYields==3);
+    for(U i=0;i<127;i++)EXPECT(!flushPoll(&poll));
+    EXPECT(testYields==1 && !flushPoll(&poll) && !flushPoll(&poll) && testYields==3);
     EXPECT(logged(2,1,"resync waiting after 10s, flush replies"));
+    roster[2]=1;EXPECT(!flushPoll(&poll) && !flushGuard.paced && testYields==3);
+    roster[2]=0;
+    for(U i=0;i<128;i++)EXPECT(!flushPoll(&poll));
+    EXPECT(testYields==4 && flushGuard.paced);
+    for(U i=0;i<10;i++){clockValue+=1000;EXPECT(!flushPoll(&poll));}
+    EXPECT(testYields==4 && !flushGuard.paced && flushGuard.filtered==10001);
+    for(U i=0;i<127;i++)EXPECT(!flushPoll(&poll));
+    EXPECT(testYields==5 && flushGuard.paced);
+    for(U i=0;i<25;i++){clockValue+=10;EXPECT(!flushPoll(&poll));}
+    EXPECT(testYields==29 && !flushGuard.paced);
     flushCount=6;
     EXPECT(!flushLocal(&outgoing) && !flushPoll(&poll) && !flushGuard.active);
     EXPECT(logged(3,10001,"resync local ready duplicates suppressed"));
@@ -124,7 +135,7 @@ __declspec(dllexport) int recoveryCases(void){
     poll.caller=address(12);
     load(78);
     for(U i=0;i<150;i++){clockValue+=2;EXPECT(!flushPoll(&poll));}
-    EXPECT(testYields==3);
+    EXPECT(testYields==29);
     message(recReady,0,0);
     EXPECT(!flushPoll(&poll) && !flushGuard.active && !flushLocal(&outgoing));
     flushCount=logCount=peer[0][4]=0;

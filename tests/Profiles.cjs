@@ -49,7 +49,7 @@ for(const [name,slot,method,queues,reserve] of [
     }[name];
     assert.equal(result[3],send);
     const noRng=result.map((x,i)=>i===3?0:x);
-    for(const i of [send+67,build+30,receive+23,receive+108,player+10,rng+0x124+15,ack+66,reset+0x76,
+    for(const i of [send+11,send+67,build+30,receive+23,receive+108,player+10,rng+0x124+15,ack+11,ack+66,reset+0x76,
                     aiTable+16,table+0x4c,b.readUInt32LE(table+0x4c)-0x400000+6])
         assert.deepEqual(check(flip(b,i)),noRng,i.toString(16));
     const doubleReceive=Buffer.from(b),site=direct+0x4000;
@@ -62,6 +62,9 @@ for(const [name,slot,method,queues,reserve] of [
     assert.deepEqual(check(subscribed),result);
     console.log('PASS',name,'RNG retry, AI observer, per-seat flags, ambiguity and isolated failures');
     const onlyWake=v=>assert.deepEqual(check(v),[...noRng.slice(0,39),0]);
+    const gameRef=ready+0xd1+b.readInt32LE(ready+0xcd);
+    onlyWake(flip(b,gameRef+1));
+    onlyWake(flip(b,gameRef+8));
     for(const i of [ctor+23,ctor+6,load+7,load+33,notify+14,direct+6,table+0x44,
                     ready+0x138,reset+106,reset+0xdb])onlyWake(flip(b,i));
     const duplicateDirect=Buffer.from(b);

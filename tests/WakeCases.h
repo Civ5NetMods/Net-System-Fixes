@@ -1,5 +1,7 @@
 #pragma once
 static U aiTurn,deliveries,sequence[10],wrongOwner,reenter;
+static U marks[64][6],gameMethods[6],gameObject,gameContext,gameTurn,gameSeat,refs,aiSent;
+static U changeTurnAfter;
 static U __thiscall testLocal(void *p){
     if(p!=net)wrong++;
     return roster[2]+wrongOwner;
@@ -15,6 +17,8 @@ static void __thiscall testNotify(void *sender,void *msg,U seat){
     U *m=msg;
     if(sender!=net || m[12]!=roster[1] || !wakeBusy || m[4]!=0x72 || deliveries>=10)wrong++;
     if(deliveries<10)sequence[deliveries++]=seat;
+    if(deliveries==changeTurnAfter)gameTurn++;
+    if(recoveryCanToggle())wrong++;
     if(reenter){clockValue+=120;if(recFrame(&view))wrong++;}
 }
 static void options(U id){
@@ -25,7 +29,7 @@ static void setupWake(U turn,U lag){
     roster[9]=6;
     for(U i=0;i<6;i++){peer[i][4]=111*(i+1);peer[i][5]=i;}
     deliveries=0;
-    aiTurn=turn;
+    aiTurn=gameTurn=turn;gameSeat=roster[1];
     load(turn);
     flushCount=3;
     message(recReady,3,0);
@@ -49,7 +53,6 @@ static void localResponse(void){
 static void groupResponse(void){
     for(U i=0;i<6;i++)if(i!=roster[1] && i!=4)options(i);
 }
-static U marks[64][6],gameMethods[6],gameObject,gameContext,gameTurn,gameSeat,refs,aiSent;
 static U *__cdecl testGame(U *out){++refs;*out=(U)&gameObject;return out;}
 static void __stdcall dropGame(U *g){if(g!=&gameObject || !refs)wrong++;else --refs;}
 static U __stdcall testSeat(U *g){if(g!=&gameObject)wrong++;return gameSeat;}
@@ -59,7 +62,7 @@ static void __cdecl testAI(void){
        signals[0] || signals[1] || refs)wrong++;
     advanceWake(120);
 }
-static void setupRng(U turn,U n,U missing){
+static void beginRng(U turn,U n,U missing){
     roster[9]=flushCount=n;
     aiTurn=gameTurn=turn;gameSeat=roster[1];aiSent=deliveries=signals[8]=0;
     for(U i=0;i<6;i++){
@@ -70,6 +73,9 @@ static void setupRng(U turn,U n,U missing){
     for(U i=0;i<6;i++)if(peer[i][4]){message(recReady,i,0);options(i);}
     for(U i=0;i<6;i++)if(peer[i][4])message(recBarrier,i,0);
     signals[1]=n-1;
+}
+static void setupRng(U turn,U n,U missing){
+    beginRng(turn,n,missing);
     advanceWake(5000);
     if(deliveries || aiSent || watch.reported!=REC_RNG)wrong++;
 }
@@ -82,7 +88,10 @@ static void retryRng(U turn){
 #include "ReadyDropCases.h"
 static int wakeCases(void){
     world[17]=(U)testNotify;
-    wakePath=(WakeLayout){RVA(testLocal),RVA(testBuild),RVA(testNotify),RVA(&aiTurn),RVA(testNotify)};
+    gameObject=(U)gameMethods;gameContext=(U)testGame;
+    gameMethods[1]=(U)dropGame;gameMethods[3]=(U)testSeat;gameMethods[5]=(U)testTurn;
+    wakePath=(WakeLayout){RVA(testLocal),RVA(testBuild),RVA(testNotify),RVA(&aiTurn),RVA(testNotify),
+                          RVA(testGame),RVA(&gameContext)};
     rec.slots[RecReady]=16;wakeEnabled=1;
     setupWake(30,4);reenter=1;
     advanceWake(100);EXPECT(deliveries==1 && sequence[0]==0 && signals[0]==5);
@@ -95,7 +104,7 @@ static int wakeCases(void){
     EXPECT(deliveries==6 && sequence[5]==4 && wake.phase==WakeLast);
     options(4);
     for(U i=0;i<6;i++)message(recBarrier,i,0);
-    EXPECT(wake.fresh==6 && wake.phase==WakeFollow);
+    EXPECT(wake.fresh==6 && wake.phase==WakeFollow && recoveryCanToggle());
     EXPECT(!logCount);
     message(recDone,0,0);EXPECT(!watch.active && !wake.phase);
     EXPECT(logged(1,30,"recovery barrier completed, turn"));
@@ -139,7 +148,7 @@ static int wakeCases(void){
     groupResponse();roster[9]=5;advanceWake(100);EXPECT(deliveries==5 && !wake.phase);
     // Three players, sparse seats. No new input from the lagging guest until last.
     roster[9]=3;peer[2][4]=peer[3][4]=peer[5][4]=0;deliveries=0;
-    load(52);aiTurn=52;flushCount=3;
+    load(52);gameSeat=0;gameTurn=aiTurn=52;flushCount=3;
     message(recReady,1,0);options(4);message(recReady,0,0);message(recReady,4,0);
     options(1);options(0);message(recBarrier,1,0);message(recBarrier,0,0);signals[0]=2;
     advanceWake(5000);advanceWake(100);localResponse();advanceWake(100);
@@ -148,11 +157,25 @@ static int wakeCases(void){
     message(recBarrier,0,0);message(recBarrier,4,0);message(recBarrier,1,0);
     EXPECT(wake.fresh==3 && wake.phase==WakeFollow);
     message(recDone,0,0);
+    // Early options still work without the RNG sender, but require a live
+    // matching game before the local retry and before each remote delivery.
+    setupWake(201,4);gameTurn++;advanceWake(100);EXPECT(!deliveries && !wake.phase);
+    setupWake(202,4);gameSeat++;advanceWake(100);EXPECT(!deliveries && !wake.phase);
+    setupWake(203,4);advanceWake(100);localResponse();gameTurn++;advanceWake(100);
+    EXPECT(deliveries==1 && !wake.phase);
+    setupWake(204,4);advanceWake(100);localResponse();changeTurnAfter=2;advanceWake(100);
+    EXPECT(deliveries==2 && !wake.phase);changeTurnAfter=0;
+    setupWake(205,4);gameContext=0;advanceWake(100);EXPECT(!deliveries && !wake.phase);
+    gameContext=(U)testGame;
+    setupWake(206,4);EXPECT(recoveryCanToggle());advanceWake(100);
+    EXPECT(deliveries==1 && !recoveryCanToggle());
+    clockValue+=WakeTimeout;EXPECT(!recoveryCanToggle());
+    clockValue++;EXPECT(recoveryCanToggle());
+    clockValue+=610000;EXPECT(recoveryCanToggle());advanceWake(100);
+    EXPECT(!watch.active && !wake.phase && deliveries==1);
     wakeEnabled=0;setupWake(48,4);advanceWake(100);EXPECT(!deliveries && !wake.phase);
-    gameObject=(U)gameMethods;gameContext=(U)testGame;
-    gameMethods[1]=(U)dropGame;gameMethods[3]=(U)testSeat;gameMethods[5]=(U)testTurn;
     world[19]=world[21]=(U)testNotify;
-    rngPath=(RngLayout){RVA(testAI),RVA(testGame),RVA(&gameContext),RVA(marks),
+    rngPath=(RngLayout){RVA(testAI),RVA(marks),
                         RVA(testNotify),RVA(world+21),RVA(testNotify)};
     setupRng(53,5,5);advanceWake(1200);EXPECT(!deliveries && !wake.phase);
     rngEnabled=1;
@@ -200,6 +223,25 @@ static int wakeCases(void){
     world[19]=(U)testNotify;world[21]=0;
     setupRng(75,5,1);advanceWake(1100);EXPECT(!deliveries);
     world[21]=(U)testNotify;
+    // Same 3/5 -> 4/5 sequence with and without a frame at five seconds.
+    for(U trial=0;trial<5;trial++){
+        beginRng(210+trial,5,5);
+        signals[1]=3;((Byte *)marks[2])[14]=0;
+        if(trial==1)clockValue+=5000;else advanceWake(5000);
+        EXPECT(!watch.reported && !deliveries && wake.phase==WakeWatch);
+        clockValue+=trial==4?9300:200;
+        signals[1]=4;((Byte *)marks[2])[14]=1;
+        advanceWake(100);EXPECT(watch.reported==REC_RNG && wake.rngSlot==5);
+        if(trial==2){signals[1]++;((Byte *)marks[5])[14]=1;}
+        if(trial==3)peer[2][4]++;
+        advanceWake(900);EXPECT(!deliveries);
+        advanceWake(100);advanceWake(1000);
+        EXPECT(deliveries==(trial<2) && !aiSent);
+        if(trial==4)EXPECT(!wake.phase);
+    }
+    beginRng(215,5,5);signals[1]=3;advanceWake(5000);
+    advanceWake(10100);EXPECT(!wake.phase && !watch.reported);
+    signals[1]=4;advanceWake(1100);EXPECT(!deliveries && !watch.reported);
     int err=orderedCases();if(err)return 1000+err;
     err=dropCases();if(err)return 2000+err;
     EXPECT(!refs);

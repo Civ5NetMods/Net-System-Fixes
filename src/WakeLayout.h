@@ -3,7 +3,7 @@
 
 // Only the host's own Ready, built by the same constructor used after loading.
 // Use the normal manager entry, including any managed dispatch observers.
-typedef struct {unsigned current,create,notify,aiTurn,direct;} WakeLayout;
+typedef struct {unsigned current,create,notify,aiTurn,direct,game,context;} WakeLayout;
 static inline int wakeLayout(const CivImage *im,const RecoveryLayout *r,WakeLayout *out){
     typedef unsigned N;
     static const unsigned short load[]={2,7,17,28,33},ctor[]={6,23},base[]={16};
@@ -30,6 +30,12 @@ static inline int wakeLayout(const CivImage *im,const RecoveryLayout *r,WakeLayo
     N broadcast=ciCall(im,r->methods[RecFull]+0x314+148);
     if(!ciShape(im,broadcast,23,0xd32dd99f,0,0))return 0;
     WakeLayout w={0};
+    // Ready itself obtains ICvGame. This check is independent of the RNG sender.
+    static const unsigned short game[]={1};
+    w.game=ciCall(im,ready+0xcc);
+    if(!ciShape(im,w.game,46,0xbfc02ab6,CIV_MOVES(game)))return 0;
+    w.context=ciAbs(im,w.game+1);
+    if((w.context&3) || !ciIn(im->data,w.context,4))return 0;
     for(N p=im->code.start;p<=im->code.end-37;p++){
         N prefix=ciWord(im->bytes+p);
         if(prefix==0x6c8b5551 || prefix==0x530cec83){

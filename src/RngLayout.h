@@ -3,11 +3,11 @@
 
 // Verify only the additional paths needed for the post-barrier case.
 // The game's own SendAICivsProcessed derives both fields from ICvGame.
-typedef struct {unsigned send,game,context,players,broadcast,handler,ack;} RngLayout;
+typedef struct {unsigned send,players,broadcast,handler,ack;} RngLayout;
 static inline int rngLayout(const CivImage *im,const RecoveryLayout *r,const WakeLayout *w,RngLayout *out){
     typedef unsigned N;
     static const unsigned short ix[]={10},receive[]={11,23,33,108,114},clear[]={4,15,27,33};
-    static const unsigned short send[]={11,67,78,83,92},game[]={1},ctor[]={9,30},base[]={2};
+    static const unsigned short send[]={11,67,78,83,92},ctor[]={9,30},base[]={2};
     static const unsigned short fmt[]={9,15,31,39},ai[]={11,52,66,71},stamp[]={10,15},reset[]={2,8};
     static const unsigned short room[]={12};
     N b=r->methods[RecBarrier],player=ciCall(im,b+8),clearAll=r->rng+0x124;
@@ -55,11 +55,7 @@ static inline int rngLayout(const CivImage *im,const RecoveryLayout *r,const Wak
         }
     }
     if(!rx || !ack || !x.send || !x.broadcast)return 0;
-    x.game=ciCall(im,x.send+10);
-    if(!ciShape(im,x.game,46,0xbfc02ab6,CIV_MOVES(game)) || ciCall(im,ack+10)!=x.game ||
-       ciCall(im,r->methods[RecReady]+0xcc)!=x.game)return 0;
-    x.context=ciAbs(im,x.game+1);
-    if((x.context&3) || !ciIn(im->data,x.context,4))return 0;
+    if(ciCall(im,x.send+10)!=w->game || ciCall(im,ack+10)!=w->game)return 0;
     N build=ciCall(im,x.send+66),release=ciCall(im,x.send+91),header=ciCall(im,w->create+5);
     if(!ciShape(im,build,43,0x5d57de20,CIV_MOVES(ctor)) || ciCall(im,build+8)!=header ||
        !ciShape(im,release,7,0xc7f94652,CIV_MOVES(base)) || ciAbs(im,release+2)!=ciAbs(im,header+16))return 0;

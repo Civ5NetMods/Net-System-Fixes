@@ -17,7 +17,7 @@ The development archive is `out/lab/NetSystemFixes.zip`. Use a development loade
 
 Maintainers with the Civ5NetMods module signing key can append `-Release` to both PowerShell commands above. Run the profile checks too. The official build verifies the ZIP with the loader's module verifier. It writes `NetSystemFixes.zip` and its SHA-256 checksum under `out/official`.
 
-After testing the official build, run the following command to package and recheck the same three files for Steam.
+After testing the official build, run the following command to package and recheck all five files for Steam.
 
 ~~~powershell
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\workshop\Package.ps1
@@ -32,6 +32,8 @@ The log records 1 for the resync path, 2 for the background path, or 3 for both 
 The separate `dx9 lobby background available` flag confirms that both front-end updates were resolved. An unrecognized lobby path leaves the in-match update and resync handling available. The frame test simulates an empty room, disconnects, session replacement, UI replacement and a pending transition during network dispatch.
 
 ## Manual verification
+
+- In a network game, open the kick dialog from the player list and cancel it. Check that the names and icons of other players dim when they finish a turn and brighten when they cancel readiness. Repeat after confirming a kick in a test game. Leave the ping display unchanged during both checks.
 
 - Host an open Internet lobby in fullscreen DX9. Minimize before anyone joins. From another PC, join, chat, change civilization, toggle ready, leave and rejoin. Restore the host window and verify the roster, chat and readiness. Check for `lobby background steps` in `Logs/NetSystemFixes.log`. Repeat with a guest already present. The background loop stops at a pending state transition. Restore the window for the normal loading sequence.
 

@@ -11,6 +11,9 @@ if(!$LLVM){$LLVM=Split-Path (Get-Command llvm-dlltool.exe).Source}
 $flavor=if($Release){'official'}else{'lab'}
 $out=[IO.Path]::GetFullPath("$PSScriptRoot\..\out\$flavor")
 $dll=(Get-Item -LiteralPath "$out\package\Net System Fixes (v 1)\Civ5NetSystemFixes.dll").FullName
+$ui=Join-Path (Split-Path $dll) 'C5MLNetSystemFixesInGame'
+if(([xml][IO.File]::ReadAllText("$ui.xml")).Context.Name -cne 'C5MLNetSystemFixesInGame'){throw 'Invalid InGame context'}
+[PathVM]::Check([IO.File]::ReadAllText("$PSScriptRoot\ScoreList.lua").Replace('@GAME@',$Game).Replace('@UI@',$ui))
 if([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($dll)) -match 'GetPrivateProfile'){
  throw 'Resync recovery must work without reading an INI file'
 }

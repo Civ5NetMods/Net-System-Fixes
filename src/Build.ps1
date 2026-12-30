@@ -12,7 +12,10 @@ $out=[IO.Path]::GetFullPath("$PSScriptRoot\..\out\$flavor")
 $pkg="$out\package\Net System Fixes (v 1)"
 [void][IO.Directory]::CreateDirectory($pkg)
 $meta=[xml][IO.File]::ReadAllText("$PSScriptRoot\NetSystemFixes.modinfo")
+$contexts=@('C5MLNetSystemFixesInGame.lua','C5MLNetSystemFixesInGame.xml')
+$files=$contexts+@('Civ5NetSystemFixes.dll','C5ML.module')
 if($meta.Mod.version -cne '1' -or $meta.Mod.Properties.Name -cne 'Net System Fixes' -or
+   (Compare-Object $files @($meta.Mod.Files.File | ForEach-Object {$_.InnerText}) -CaseSensitive) -or
    $meta.Mod.Properties.Civ5NetMods -ne '1' -or $meta.Mod.Properties.ModuleVersion -cnotmatch '^[1-9][0-9]*$' -or
    $meta.Mod.Properties.ReleaseVersion -cnotmatch '^(0|[1-9][0-9]{0,3})(\.(0|[1-9][0-9]{0,3})){2}$'){throw 'Invalid module metadata'}
 $utf=[Text.UTF8Encoding]::new($false)
@@ -36,13 +39,14 @@ try{
  & "$LLVM\ld.lld.exe" -flavor link /dll /noentry /machine:x86 /nodefaultlib /dynamicbase /nxcompat /Brepro /implib:Module.lib "/out:$pkg\Civ5NetSystemFixes.dll" Module.o Lua.lib Kernel.lib User.lib Shell.lib
  if($LASTEXITCODE){throw 'Module link'}
  . "$Loader\src\Sign.ps1"
+ foreach($file in $contexts){Copy-Item -LiteralPath "$PSScriptRoot\$file" -Destination $pkg -Force}
  Write-ModuleRecord -Path $pkg -Id NetSystemFixes -Name $meta.Mod.Properties.Name -Version ([int]$meta.Mod.Properties.ModuleVersion) -Managed -Release:$Release
  foreach($file in $meta.Mod.Files.File){
     $file.SetAttribute('md5',(Get-FileHash -LiteralPath (Join-Path $pkg $file.InnerText) -Algorithm MD5).Hash)
  }
  Add-ModuleIcon -Metadata $meta -Path $pkg -Source "$PSScriptRoot\Icon.dds" -Release:$Release
  [IO.File]::WriteAllText("$pkg\NetSystemFixes.modinfo",$meta.OuterXml,$utf)
- if(@(Get-ChildItem -LiteralPath $pkg -Force).Count -ne 3){throw 'Unexpected package contents'}
+ if(@(Get-ChildItem -LiteralPath $pkg -Force).Count -ne ($files.Count+1)){throw 'Unexpected package contents'}
  Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
  $stage="$out\build-$([guid]::NewGuid().ToString('N'))"
  [void][IO.Directory]::CreateDirectory($stage)

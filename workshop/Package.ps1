@@ -6,7 +6,8 @@ $inputDir="$root\out\official"
 $zip="$inputDir\NetSystemFixes.zip"
 $hash=(Get-FileHash -LiteralPath $zip).Hash
 if([IO.File]::ReadAllText("$zip.sha256").Trim() -cne "$hash  NetSystemFixes.zip"){throw 'ZIP hash mismatch'}
-$files=@('C5ML.module','Civ5NetSystemFixes.dll','NetSystemFixes.modinfo')
+$payload=@('C5ML.module','Civ5NetSystemFixes.dll','C5MLNetSystemFixesInGame.lua','C5MLNetSystemFixesInGame.xml')
+$files=$payload+@('NetSystemFixes.modinfo')
 $contents=@(tar.exe -tf $zip)
 if($LASTEXITCODE -or (Compare-Object @($files|ForEach-Object {"$folder/$_"}) $contents)){throw 'Invalid ZIP layout'}
 $stage=Join-Path "$root\out\workshop" ([guid]::NewGuid().ToString('N'))
@@ -20,7 +21,7 @@ foreach($file in $files){
 }
 $info=([xml][IO.File]::ReadAllText("$source\NetSystemFixes.modinfo")).Mod
 if($info.version -cne '1' -or $info.Properties.Name -cne 'Net System Fixes' -or $info.Properties.Civ5NetMods -ne '1'){throw 'Workshop v1 metadata required'}
-if(Compare-Object @('C5ML.module','Civ5NetSystemFixes.dll') @($info.Files.File | ForEach-Object {$_.InnerText})){throw 'File list mismatch'}
+if(Compare-Object $payload @($info.Files.File | ForEach-Object {$_.InnerText}) -CaseSensitive){throw 'File list mismatch'}
 foreach($entry in $info.Files.File){
  if($entry.md5 -ne (Get-FileHash -LiteralPath "$source\$($entry.InnerText)" -Algorithm MD5).Hash){throw 'Invalid modinfo checksum'}
 }
@@ -36,5 +37,5 @@ $description="$PSScriptRoot\Description.bbcode"
 if((Get-Item -LiteralPath $description).Length -ge 8000){throw 'Description too long'}
 $dest="$root\out\workshop"
 Copy-Item -LiteralPath $mod,$description -Destination $dest -Force
-"PASS Workshop v1, release $($info.Properties.ReleaseVersion), 3 files match the GitHub ZIP"
+"PASS Workshop v1, release $($info.Properties.ReleaseVersion), $($files.Count) files match the GitHub ZIP"
 "$dest\Net System Fixes.civ5mod"

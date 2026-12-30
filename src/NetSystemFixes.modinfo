@@ -17,6 +17,8 @@
   <Dependencies/><References/><Blocks/>
   <Files>
     <File import="0">Civ5NetSystemFixes.dll</File>
+    <File import="0">C5MLNetSystemFixesInGame.lua</File>
+    <File import="0">C5MLNetSystemFixesInGame.xml</File>
     <File import="0">C5ML.module</File>
   </Files>
 </Mod>

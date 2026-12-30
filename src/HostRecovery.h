@@ -17,6 +17,7 @@ static U recThread,recTurn,recSession,recProbe,recTokens[64];
 static int recEnabled;
 static int recMemory(const void *p,U n);
 static U *recHost(U *host,U *n);
+static void turnSlice(C5MLCall *f);
 #include "OrderedWake.h"
 static int recMemory(const void *p,U n){
     U a=(U)p;
@@ -65,9 +66,12 @@ static void wakeStop(const char *outcome){
     if(wake.phase>=WakeLocal)report(outcome,recTurn);
     wake.phase=WakeOff;
 }
+#include "WakeHost.h"
+#include "TurnRetry.h"
 // Only arm from the full local loopback of an ordinary host reload.
 static int recLoad(C5MLCall *f){
     if(GetCurrentThreadId()!=recThread || !recMemory(f->self,80))return 0;
+    turnStop();
     const U *msg=f->self;
     // The host can receive its own empty ForceResync behind the full save and
     // FlushMessage. LoadGameState ignores it. Keep the pending observers, but
@@ -98,7 +102,9 @@ static int recLoad(C5MLCall *f){
     return 0;
 }
 static int recMessage(C5MLCall *f,U kind){
-    if(GetCurrentThreadId()!=recThread || !watch.active || f->args[0]!=recSession)return 0;
+    if(GetCurrentThreadId()!=recThread)return 0;
+    if(kind!=RecOption)turnStop();
+    if(!watch.active || f->args[0]!=recSession)return 0;
     const U *msg=f->self;
     if(!recMemory(msg,kind==RecOption?56:kind==RecReady?52:32)){
         dropStop("ready drop interrupted, turn");
@@ -125,8 +131,6 @@ static int recReady(C5MLCall *f){return recMessage(f,RecReady);}
 static int recBarrier(C5MLCall *f){return recMessage(f,RecBarrier);}
 static int recDone(C5MLCall *f){return recMessage(f,RecDone);}
 
-#include "WakeHost.h"
-
 static int recExpired(U now){
     return now-watch.started>600000 || (watch.ready==watch.n && now-watch.lastReady>REC_WINDOW);
 }
@@ -142,7 +146,9 @@ static int recoveryCanToggle(void){
     return wake.phase<WakeLocal || wake.phase==WakeFollow || now-wake.at>WakeTimeout;
 }
 static int recFrame(C5MLCall *f){
-    if(GetCurrentThreadId()!=recThread || !watch.active || wakeBusy)return 0;
+    if(GetCurrentThreadId()!=recThread || wakeBusy)return 0;
+    if(retry.session)turnFrame(f);
+    if(!watch.active)return 0;
     U now=tickMs();
     if(now-recProbe<(orderStage==SlicePrepare?16u:100u))return 0;
     recProbe=now;

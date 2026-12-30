@@ -22,6 +22,16 @@ for(const [name,slot,method,queues,reserve] of [
     ['CivilizationV_Tablet.exe',0x571478,0x274350,0x1496980,null]]){
     const file=path.join(game,name),b=view(file),result=check(b);
     const order=orderCheck(b);
+    const turn=order.slice(13,20);
+    assert(turn.every(Boolean),name+' turn readiness');
+    const noTurn=order.map((x,i)=>i>=13 && i<20?0:x);
+    assert.equal(orderCheck(flip(b,turn[6]-2))[19],0); // shared broadcast wrapper
+    for(const pos of [...turn.slice(0,3).map(t=>t+16),...turn.slice(3,6)])
+        assert.deepEqual(orderCheck(flip(b,pos)),noTurn,pos.toString(16));
+    const ambiguousTurn=Buffer.from(b);
+    b.copy(ambiguousTurn,turn[0],turn[0]+16,turn[0]+20);
+    assert.deepEqual(orderCheck(ambiguousTurn),noTurn);
+    console.log('PASS',name,'turn readiness, independent fallback and ambiguity');
     assert(order.slice(0,7).every(Boolean),name+' ordered recovery paths');
     assert.deepEqual(orderCheck(view(file,4096)),order.map(x=>x?x+4096:0));
     for(const pos of order.slice(0,5))assert.equal(orderCheck(flip(b,pos))[0],0,pos.toString(16));

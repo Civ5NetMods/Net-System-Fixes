@@ -63,7 +63,7 @@ static int wakeExecutable(U p){
     return p>=65536 && VirtualQuery((void *)p,&m,sizeof m)==sizeof m &&
            m.state==0x1000 && m.type==0x1000000 && !(m.protect&0x100) && (m.protect&0xf0);
 }
-static int wakeCurrent(void){
+static int hostGameTurn(U host,U *turn){
     typedef U *(__cdecl *GameRef)(U *);
     typedef U (__stdcall *Getter)(U *);
     typedef void (__stdcall *Release)(U *);
@@ -73,9 +73,14 @@ static int wakeCurrent(void){
     U *v=recMemory(game,4)?(U *)game[0]:0;
     if(!recMemory(v,24) || !wakeExecutable(v[1]))return 0;
     int ok=wakeExecutable(v[3]) && wakeExecutable(v[5]) &&
-           ((Getter)v[3])(game)==watch.host && ((Getter)v[5])(game)==recTurn;
+           ((Getter)v[3])(game)==host;
+    if(ok)*turn=((Getter)v[5])(game);
     ((Release)v[1])(game);
     return ok;
+}
+static int wakeCurrent(void){
+    U turn;
+    return hostGameTurn(watch.host,&turn) && turn==recTurn;
 }
 static U *wakeContext(C5MLCall *f,int initial){
     U host,n;

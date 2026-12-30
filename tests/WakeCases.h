@@ -86,6 +86,7 @@ static void retryRng(U turn){
 }
 #include "OrderedCases.h"
 #include "ReadyDropCases.h"
+#include "TurnCases.h"
 static int wakeCases(void){
     world[17]=(U)testNotify;
     gameObject=(U)gameMethods;gameContext=(U)testGame;
@@ -244,6 +245,7 @@ static int wakeCases(void){
     signals[1]=4;advanceWake(1100);EXPECT(!deliveries && !watch.reported);
     int err=orderedCases();if(err)return 1000+err;
     err=dropCases();if(err)return 2000+err;
+    err=turnCases();if(err)return 3000+err;
     EXPECT(!refs);
     EXPECT(!wrong);
     return 0;

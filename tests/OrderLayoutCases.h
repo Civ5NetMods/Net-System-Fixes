@@ -1,6 +1,7 @@
 #include "../src/OrderLayout.h"
 #include "../src/FixLayout.h"
 #include "../src/FlushLayout.h"
+#include "../src/TurnLayout.h"
 static void layoutCases(const CivImage *im,unsigned *out){
     RecoveryLayout r;
     OrderLayout o;
@@ -9,6 +10,8 @@ static void layoutCases(const CivImage *im,unsigned *out){
         out[4]=o.poll;out[5]=o.count;out[6]=o.mgr;
         FlushLayout guard;
         if(flushLayout(im,&r,&guard))__builtin_memcpy(out+9,&guard,sizeof guard);
+        TurnLayout turn;
+        if(turnLayout(im,&r,&turn))__builtin_memcpy(out+13,&turn,sizeof turn);
         FrameLayout f;LoadingLayout l;
         if(frameLayout(im,&f) && loadingLayout(im,&f,o.frameSlot,&l)){
             out[7]=l.clockTable;out[8]=l.tick;

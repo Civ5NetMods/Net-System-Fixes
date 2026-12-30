@@ -43,8 +43,8 @@ static int logged(unsigned count,unsigned turn,const char *expected){
 
 // The live EXE guard stays intact. Inject only synthetic slots into the rule builder.
 __declspec(dllexport) const C5MLHooksV2 *fixtureGroups(Byte *game,void **slots){
-    static C5MLHook items[6+RecHooks];
-    static const C5MLHooks set={sizeof set,C5ML_HOOK_ABI,6+RecHooks,items,0};
+    static C5MLHook items[C5ML_SHARED_LIMIT];
+    static const C5MLHooks set={sizeof set,C5ML_HOOK_ABI,C5ML_SHARED_LIMIT,items,0};
     const C5MLHooks *base=describeHooks(game,0);
     if(!base || base->count!=2)return 0;
     items[0]=base->items[0];items[1]=base->items[1];
@@ -53,10 +53,12 @@ __declspec(dllexport) const C5MLHooksV2 *fixtureGroups(Byte *game,void **slots){
         items[2+i]=(C5MLHook){C5ML_VOID_WORD,slots+i,slots[i],handlers[i]};
     items[10]=(C5MLHook){C5ML_VOID_WORD,slots+8,slots[8],flushPoll};
     items[11]=(C5MLHook){C5ML_VOID_PTR_WORD_WORD,slots+9,slots[9],flushLocal};
+    for(U i=10;i<13;i++)items[i+2]=(C5MLHook){C5ML_VOID_WORD,slots+i,slots[i],turnMessage};
+    items[15]=(C5MLHook){C5ML_VOID_PTR_WORD,slots+13,slots[13],turnBroadcast};
     liveBinding=recEnabled=wakeEnabled=rngEnabled=1;
     loading.tick=0x4d4210;
     return shareHooks(&set);
 }
 __declspec(dllexport) unsigned fixtureRecovery(void){
-    return recEnabled | (wakeEnabled<<1) | (rngEnabled<<2) | (orderEnabled<<3);
+    return recEnabled | (wakeEnabled<<1) | (rngEnabled<<2) | (orderEnabled<<3) | (turnEnabled<<4);
 }

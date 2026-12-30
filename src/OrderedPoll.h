@@ -44,7 +44,9 @@ static void sliceSignal(U session,U thread,U host,U n,U step,U pos,U slot,U seq,
 
 // Called after normal filters. A consumed late signal never reaches this point.
 static int orderSignal(C5MLCall *f){
-    if(!orderEnabled || GetCurrentThreadId()!=recThread || !watch.active)return 0;
+    if(!orderEnabled || GetCurrentThreadId()!=recThread)return 0;
+    turnSlice(f);
+    if(!watch.active)return 0;
     U host,n,*session=recHost(&host,&n);
     const U *m=f->self,*count=wordAt(orderPath.count);
     // A veto forbids consuming the call. Track a forwarded signal during

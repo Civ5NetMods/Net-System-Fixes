@@ -56,6 +56,9 @@ static int recRoster(U *session,U host,U n,int start){
     return present==n;
 }
 #include "FlushGuard.h"
+static int rngDispatchValid(void);
+static int rngCurrent(void);
+#include "ReadyDrop.h"
 // Only report the outcome of an actual attempt. A normal resync stays silent.
 static void wakeStop(const char *outcome){
     releaseSlice();
@@ -66,6 +69,13 @@ static void wakeStop(const char *outcome){
 static int recLoad(C5MLCall *f){
     if(GetCurrentThreadId()!=recThread || !recMemory(f->self,80))return 0;
     const U *msg=f->self;
+    // The host can receive its own empty ForceResync behind the full save and
+    // FlushMessage. LoadGameState ignores it. Keep the pending observers, but
+    // never arm from an empty message or extend an in-flight recovery.
+    if(msg[17]==msg[18] && watch.active && !watch.ready && wake.phase==WakeWatch &&
+       f->args[0]==recSession && msg[7]==watch.host && msg[13]==msg[14] &&
+       msg[0]==(U)address(rec.slots[RecFull]-16) && msg[4]==0x79)return 0;
+    dropStop("ready drop cancelled by resync, turn");
     wakeStop("recovery cancelled by resync, turn");
     if(msg[17]==msg[18])return 0;
     flushGuard=(FlushGuard){0};
@@ -81,21 +91,28 @@ static int recLoad(C5MLCall *f){
     recTurn=turn;recSession=(U)session;
     recProbe=tickMs();recStart(&watch,n,host,recProbe);
     if((wakeEnabled || rngEnabled) && !wakeBusy && n>=3 &&
-       (!wakeAttempt || wakeTurn!=turn || wakeSession!=recSession))wakeBegin(&wake,recProbe);
+       (!wakeAttempt || wakeTurn!=turn || wakeSession!=recSession)){
+        wakeBegin(&wake,recProbe);
+        if(rngEnabled && n>=4)dropBegin();
+    }
     return 0;
 }
 static int recMessage(C5MLCall *f,U kind){
     if(GetCurrentThreadId()!=recThread || !watch.active || f->args[0]!=recSession)return 0;
     const U *msg=f->self;
     if(!recMemory(msg,kind==RecOption?56:kind==RecReady?52:32)){
+        dropStop("ready drop interrupted, turn");
         wakeStop("recovery interrupted, turn");return 0;
     }
     U id=msg[7];
     if(id>=64 || (id!=watch.host && !recTokens[id]) ||
        ((kind==RecReady || kind==RecOption) && msg[12]!=id)){
+        dropStop("ready drop interrupted, turn");
         wakeStop("recovery interrupted, turn");return 0;
     }
     U now=tickMs();
+    if(readyDrop.phase && !dropAccept(kind,id,kind==RecOption?msg[13]:0,now))
+        dropStop("ready drop interrupted, turn");
     if(!wakeAccept(&wake,&watch,kind,id,kind==RecOption?msg[13]:0,now)){
         wakeStop(wake.phase==WakeFollow && kind==RecDone ?
                  "recovery barrier completed, turn" : "recovery interrupted, turn");
@@ -120,6 +137,10 @@ static int recFrame(C5MLCall *f){
         watch.active=0;return 0;
     }
     if(watch.ready!=watch.n)return 0;
+    if(readyDrop.phase>=DropSecond){
+        dropFrame(f,now);
+        return 0;
+    }
     if(watch.reported){
         if(wake.phase!=WakeOff)wakeFrame(f,now);
         return 0;

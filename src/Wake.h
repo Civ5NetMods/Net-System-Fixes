@@ -16,12 +16,12 @@ static inline void wakeBegin(Wake *s,unsigned now){
     s->suffix=s->acks=s->localReady=s->fresh=0;
     for(unsigned i=0;i<64;i++)s->first[i]=s->again[i]=s->sent[i]=s->arrived[i]=0;
 }
-static inline int wakeOption(Wake *s,unsigned char *count,unsigned opt){
+static inline int wakeOption(unsigned *suffix,unsigned char *count,unsigned opt){
     if(*count>=WakeProfile)return 0;
     if(*count<11){if(opt!=*count)return 0;}
     else{
-        if(opt<11 || (s->suffix && opt!=s->suffix))return 0;
-        s->suffix=opt;
+        if(opt<11 || (*suffix && opt!=*suffix))return 0;
+        *suffix=opt;
     }
     ++*count;
     return 1;
@@ -38,7 +38,7 @@ static inline int wakeAccept(Wake *s,const Recovery *w,unsigned event,unsigned i
                 if(id==w->host || (s->lag!=64 && s->lag!=id))return 0;
                 s->lag=id;
             }else if(s->lag==id)return 0;
-            return wakeOption(s,s->first+id,opt);
+            return wakeOption(&s->suffix,s->first+id,opt);
         }
         if(event==RecReady)
             return !w->seen[id] && (id!=s->lag || s->first[id]==WakeProfile);
@@ -54,7 +54,7 @@ static inline int wakeAccept(Wake *s,const Recovery *w,unsigned event,unsigned i
         return 1;
     }
     if(event==RecOption){
-        if(!s->localReady || !s->sent[id] || !wakeOption(s,s->again+id,opt))return 0;
+        if(!s->localReady || !s->sent[id] || !wakeOption(&s->suffix,s->again+id,opt))return 0;
         if(s->again[id]==WakeProfile)++s->acks;
         return 1;
     }

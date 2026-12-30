@@ -45,6 +45,7 @@ try{
  & "$LLVM\ld.lld.exe" -flavor link /dll /noentry /machine:x86 /nodefaultlib /dynamicbase /nxcompat /out:TestHost.dll Host.o Background.o TestWin.lib TestLua.lib
  if($LASTEXITCODE){throw 'Link test'}
  $result=[PathVM]::Check("local f=assert(package.loadlib([[$out\TestHost.dll]],'test'));return tostring(f())")
+ if([int]$result -gt 5000){throw "Check failed at ReadyDropCases.h line $([int]$result-5000)"}
  if([int]$result -gt 4000){throw "Check failed at OrderedCases.h line $([int]$result-4000)"}
  if([int]$result -gt 3000){throw "Check failed at WakeCases.h line $([int]$result-3000)"}
  if([int]$result -gt 2000){throw "Check failed at RecoveryCases.h line $([int]$result-2000)"}
@@ -53,6 +54,7 @@ try{
  'PASS DX9 background frame cadence, queues, disconnect, clock wrap, busy core, independent frame and timer bindings'
  'PASS minimized host reload, 1094 ticks, transition, guest loss, local ready and foreground handoff'
  'PASS silent resync, single recovery outcome, late barrier, stalled RNG, roster and completion'
+ 'PASS ready departure, two option batches, one host AI retry, natural progress and changed roster guards'
  'PASS hot Flush poll, clock wrap, local duplicate burst, distinct remote channel and unchanged real replies'
  'PASS automatic recovery without INI, independent recovery and ordering group conflicts'
  'PASS ordered host readiness, late signal, timeout, cancellation, fallback, reentry, host slot change and unavailable path'

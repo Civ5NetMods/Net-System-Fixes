@@ -79,6 +79,7 @@ static void retryRng(U turn){
     for(U i=1;i<=3;i++)options(i);
 }
 #include "OrderedCases.h"
+#include "ReadyDropCases.h"
 static int wakeCases(void){
     world[17]=(U)testNotify;
     wakePath=(WakeLayout){RVA(testLocal),RVA(testBuild),RVA(testNotify),RVA(&aiTurn),RVA(testNotify)};
@@ -200,6 +201,7 @@ static int wakeCases(void){
     setupRng(75,5,1);advanceWake(1100);EXPECT(!deliveries);
     world[21]=(U)testNotify;
     int err=orderedCases();if(err)return 1000+err;
+    err=dropCases();if(err)return 2000+err;
     EXPECT(!refs);
     EXPECT(!wrong);
     return 0;

@@ -15,8 +15,8 @@ A collection of system-level fixes and improvements for Civilization V multiplay
 - Исправляет зависание игры на вашей стороне при рассинхронизации сетевой партии. (Только если вы - Хост)
 - Если вы хост и один из игроков завис во время ресинка, мод автоматически пытается вернуть его в игру. Для этого в партии должно быть хотя бы три игрока. Восстановление удаётся не всегда.
 - Если вы хост, мод пытается продолжить партию, когда игра зависает по истечении времени хода или при выходе игрока во время ресинка.
-- После закрытия окна исключения игрока список справа снова показывает, кто закончил ход.
-- При обновлении данных игры окно выбора суммы подарка городу-государству остаётся открытым.
+- Исправлена проблема когда список игроков багается и не видно, кто походил,а кто нет
+- Исправлена проблема когда пытаешься задонатить в город-государство, но интерфейс не дает это сделать и все время сбрасывается
 - **Сворачивание игры (только DX9).** Когда <strong>ВЫ</strong> сворачиваете полноэкранную игру, остальные игроки могут продолжать ходить. Если вы хост, к вашему лобби можно подключаться, писать в чат, выбирать нацию и отмечать готовность, пока игра свёрнута. В DX10/11 эта проблема не возникает, поэтому отдельное исправление не требуется.
 
 Чтобы оба исправления интерфейса работали, обновите и Net Mod Loader.
@@ -46,8 +46,8 @@ A collection of system-level fixes and improvements for Civilization V multiplay
 - Fixes a freeze on the host’s PC when a multiplayer game goes out of sync.
 - If you’re hosting and a player gets stuck during a resync, the mod automatically tries to get them back into the game. This requires at least three players and may not always work.
 - If you’re hosting, the mod tries to resume play if the game stalls when the turn timer runs out or a player leaves during a resync.
-- After you close the kick dialog, the list on the right keeps showing who has finished their turn.
-- The menu for choosing how much gold to give a city-state stays open when the game refreshes its data.
+- Fixed a bug where the player list glitched and you couldn’t tell who had finished their turn and who hadn’t.
+- Fixed a bug where you couldn’t give gold to a city-state because the menu kept resetting.
 - **Minimizing the game (DX9 only).** When <strong>YOU</strong> minimize the fullscreen game, other players can still take their turns. If you host a lobby, players can join, chat, choose a civilization and mark themselves ready while your game is minimized. DX10/11 does not have this issue, so no fix is needed there.
 
 Update Net Mod Loader as well to get both interface fixes.

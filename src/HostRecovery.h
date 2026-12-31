@@ -68,6 +68,7 @@ static void wakeStop(const char *outcome){
 }
 #include "WakeHost.h"
 #include "TurnRetry.h"
+#include "JoinGuard.h"
 // Only arm from the full local loopback of an ordinary host reload.
 static int recLoad(C5MLCall *f){
     if(GetCurrentThreadId()!=recThread || !recMemory(f->self,80))return 0;
@@ -82,6 +83,7 @@ static int recLoad(C5MLCall *f){
     dropStop("ready drop cancelled by resync, turn");
     wakeStop("recovery cancelled by resync, turn");
     if(msg[17]==msg[18])return 0;
+    joinWindow.room=0;
     flushGuard=(FlushGuard){0};
     sliceClear();
     watch.active=0;
@@ -94,6 +96,7 @@ static int recLoad(C5MLCall *f){
     if(turn>=0x7fffffffu || !recRoster(session,host,n,1))return 0;
     recTurn=turn;recSession=(U)session;
     recProbe=tickMs();recStart(&watch,n,host,recProbe);
+    joinBegin(session);
     if((wakeEnabled || rngEnabled) && !wakeBusy && n>=3 &&
        (!wakeAttempt || wakeTurn!=turn || wakeSession!=recSession)){
         wakeBegin(&wake,recProbe);
@@ -124,6 +127,7 @@ static int recMessage(C5MLCall *f,U kind){
                  "recovery barrier completed, turn" : "recovery interrupted, turn");
     }
     recObserve(&watch,kind,id,kind==RecOption?msg[13]:0,now);
+    if(!watch.active || watch.ready>=watch.n)joinWindow.room=0;
     return 0;
 }
 static int recOptions(C5MLCall *f){return recMessage(f,RecOption);}

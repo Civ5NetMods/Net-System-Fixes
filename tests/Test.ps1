@@ -59,6 +59,7 @@ try{
  'PASS DX9 background frame cadence, queues, disconnect, clock wrap, busy core, independent frame and timer bindings'
  'PASS minimized host reload, 1094 ticks, transition, guest loss, local ready and foreground handoff'
  'PASS silent resync, single recovery outcome, late barrier, stalled RNG, roster and completion'
+ 'PASS resync join refusal before Ready, unchanged handshake, room swap, exit, host migration and both filter orders'
  'PASS delayed options and comparison, turn change during delivery, toggle deadlines without frames'
  'PASS ready departure, two option batches, one host AI retry, natural progress and changed roster guards'
  'PASS hot Flush poll, clock wrap, local duplicate burst, distinct remote channel and unchanged real replies'

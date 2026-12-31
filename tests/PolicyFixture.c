@@ -57,6 +57,10 @@ __declspec(dllexport) const C5MLHooksV2 *fixtureGroups(Byte *game,void **slots){
     items[15]=(C5MLHook){C5ML_VOID_PTR_WORD,slots+13,slots[13],turnBroadcast};
     liveBinding=recEnabled=wakeEnabled=rngEnabled=1;
     loading.tick=0x4d4210;
+    joinPath.slot=RVA(slots+5);joinPath.method=RVA(slots[5]);
+    U count=set.count;
+    addJoinHook(items,&count);
+    if(count!=set.count)return 0;
     return shareHooks(&set);
 }
 __declspec(dllexport) unsigned fixtureRecovery(void){

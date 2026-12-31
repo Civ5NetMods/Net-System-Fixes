@@ -80,6 +80,52 @@ static int loadingCase(void){
     orderPath.frameSlot=orderPath.frame=0;
     return 0;
 }
+static U lobbyRoom[4],refusals;
+static int __thiscall refused(void *self,void *link,const void *data,U length){
+    if(self!=lobbyRoom || link!=peer || data || length)wrong++;
+    ++refusals;
+    return 0;
+}
+static int joinCases(void){
+    joinPath.slot=20;joinPath.method=RVA(refused);
+    joinEnabled=recEnabled=1;
+    net[2]=(U)lobbyRoom;lobbyRoom[0]=(U)world;lobbyRoom[2]=2;
+    lobbyRoom[3]=room[1]=123;lobbyRoom[1]=room[2]=456;
+    roster[9]=3;
+    peer[1][4]=peer[3][4]=peer[4][4]=0;
+    C5MLCall call={lobbyRoom,0,{(U)peer,(U)fileBytes,332},99};
+    EXPECT(!joinAttempt(&call));
+    load(92);EXPECT(joinAttempt(&call) && !call.result);
+    message(recReady,0,0);message(recReady,5,0);
+    EXPECT(joinAttempt(&call) && refusals==2 && !wrong);
+    EXPECT(logged(1,92,"refused new connection during resync, turn"));
+    call.args[2]=4;EXPECT(!joinAttempt(&call));
+    call.args[2]=0;call.args[1]=0;EXPECT(!joinAttempt(&call));
+    call.args[2]=332;call.args[1]=(U)fileBytes;
+    message(recReady,2,0);
+    EXPECT(!joinAttempt(&call) && watch.ready==3 && !joinWindow.room);
+    load(93);message(recReady,0,0);message(recReady,2,0);
+    roster[9]--;peer[5][4]=0;EXPECT(!joinAttempt(&call));
+    roster[9]++;peer[5][4]=555;
+    load(94);roster[2]++;EXPECT(!joinAttempt(&call));roster[2]--;
+    lobbyRoom[3]=room[1]=124;EXPECT(!joinAttempt(&call));
+    load(95);clockValue+=600001;EXPECT(!joinAttempt(&call));
+    // Full DX9 configuration uses the game frame callback for recovery.
+    load(96);clockValue+=200;
+    layout.App=rec.app;layout.GameView=24;world[0]=(U)address(layout.GameView);
+    C5MLCall frame={world,0,{0},1};
+    bg.seen=1;bg.probe=clockValue;
+    world[0x6f4/4]=1;
+    EXPECT(!gameFrame(&frame) && recProbe!=clockValue);
+    world[0x6f4/4]=0;
+    EXPECT(!gameFrame(&frame) && recProbe==clockValue);
+    bg.seen=world[0]=0;
+    joinEnabled=recEnabled=0;joinWindow.room=0;watch.active=0;
+    net[2]=room[1]=room[2]=logCount=0;roster[9]=6;
+    for(U i=1;i<6;i++)peer[i][4]=111*i;
+    EXPECT(refusals==2 && !wrong);
+    return 0;
+}
 __declspec(dllexport) int recoveryCases(void){
     exe=(Byte *)world;
     recThread=GetCurrentThreadId();
@@ -90,6 +136,7 @@ __declspec(dllexport) int recoveryCases(void){
     rec.slots[RecFull]=16;rec.session=0;rec.manager=RVA(&netPtr);rec.app=RVA(&appPtr);
     rec.lookup=RVA(findConnection);rec.counters=RVA(signals);
     rec.turnLock=RVA(&lockTurn);rec.flushCount=RVA(&flushCount);
+    int joinResult=joinCases();if(joinResult)return joinResult;
 
     // The local channel differs from the slot. The real Flush counter
     // must not change even if the host is the only one answering.

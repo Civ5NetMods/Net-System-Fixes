@@ -2,9 +2,12 @@
 #include "../src/FixLayout.h"
 #include "../src/FlushLayout.h"
 #include "../src/TurnLayout.h"
+#include "../src/JoinLayout.h"
 static void layoutCases(const CivImage *im,unsigned *out){
     RecoveryLayout r;
     OrderLayout o;
+    JoinLayout j;
+    if(joinLayout(im,&j))__builtin_memcpy(out+20,&j,sizeof j);
     if(recoveryLayout(im,&r) && orderLayout(im,&r,&o)){
         out[0]=o.table+16;out[1]=o.slice;out[2]=o.frameSlot;out[3]=o.frame;
         out[4]=o.poll;out[5]=o.count;out[6]=o.mgr;

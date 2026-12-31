@@ -7,7 +7,9 @@ static int c5mlValidTarget(const C5MLHook *h){return *h->entry==h->original;}
 static int c5mlExchange(void **p,void *from,void *to){
     return __atomic_compare_exchange_n(p,&from,to,0,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);
 }
+#define C5ML_VALID_BRIDGE(h,bridge) (*(h)->entry==(bridge))
 #include "HookSlots.h"
+static int banFilter(C5MLCall *f){f->args[1]=0;f->args[2]=0;return 0;}
 typedef unsigned U;
 __declspec(dllimport) void *__stdcall LoadLibraryW(const unsigned short *);
 __declspec(dllimport) void *__stdcall GetModuleHandleW(const unsigned short *);
@@ -146,7 +148,7 @@ static int exercise(VM *L){
     }
     // Both recovery paths and ordered preparation are automatic. Check each group independently.
     static void *events[14];
-    for(U fail=0;fail<5;fail++){
+    for(U fail=0;fail<6;fail++){
         void *module=LoadLibraryW(MODULE_PATH);
         CHECK(module);
         const C5MLHooksV2 *(*groups)(unsigned char *,void **)=GetProcAddress(module,"fixtureGroups");
@@ -155,25 +157,36 @@ static int exercise(VM *L){
         for(U i=0;i<14;i++)events[i]=image+100+i;
         const C5MLHooksV2 *set=groups(image,events);
         CHECK(set && set->count==16);
-        for(U i=2;i<8;i++)CHECK(set->rules[i].phase==C5ML_OBSERVE_BEFORE && set->rules[i].group==3);
+        for(U i=2;i<7;i++)CHECK(set->rules[i].phase==C5ML_OBSERVE_BEFORE && set->rules[i].group==3);
+        CHECK(set->rules[7].group==6 && set->rules[7].phase==C5ML_OBSERVE_BEFORE);
         for(U i=8;i<10;i++)CHECK(set->rules[i].phase==C5ML_COOPERATIVE && set->rules[i].group==4);
         CHECK(set->rules[10].phase==C5ML_OBSERVE_BEFORE && set->rules[10].group==5);
         CHECK(set->rules[11].phase==C5ML_FILTER && set->rules[11].group==5);
-        for(U i=12;i<16;i++)CHECK(set->rules[i].phase==C5ML_OBSERVE_BEFORE && set->rules[i].group==6);
-        if(fail==1)events[5]=0;
+        for(U i=12;i<15;i++)CHECK(set->rules[i].phase==C5ML_OBSERVE_BEFORE && set->rules[i].group==6);
+        CHECK(set->rules[15].phase==C5ML_REPLACE && set->rules[15].group==7 && !set->rules[15].writes);
+        if(fail==1)events[4]=0;
         if(fail==2)events[7]=0;
         if(fail==3)events[9]=0;
         if(fail==4)events[13]=0;
+        if(fail==5)events[5]=0;
+        C5MLHook guard={C5ML_INT_PTR_PTR_WORD,events+5,events[5],banFilter};
+        C5MLRule rule={C5ML_FILTER,0,6,0};
+        C5MLHooksV2 other={sizeof other,C5ML_SHARED_ABI,1,&guard,0,&rule,0};
+        static C5MLBindings bans;
+        static C5MLRuntime guardRt=C5ML_RUNTIME_INIT;
+        if(!fail)CHECK(c5mlAttachV2(&bans,&guardRt.lifetime,&other,"HostGuard"));
         CHECK(c5mlAttachV2(&bindings,&rt.lifetime,set,"NetSystemFixes"));
-        CHECK(bindings.count==(fail==1?10u:fail==4?12u:fail?14u:16u));
+        if(fail==2)CHECK(c5mlAttachV2(&bans,&guardRt.lifetime,&other,"HostGuard"));
+        CHECK(bindings.count==(fail==1?11u:fail==4?12u:fail==5?15u:fail?14u:16u));
         CHECK(active()==(fail==1?0u:fail==2?7u:fail==4?15u:31u));
         CHECK(reportIs(module,fail?C5ML_COMPAT_PARTIAL:C5ML_COMPAT_OK));
         if(fail==3)CHECK(events[8]==image+108 && !events[9]);
         if(fail==1){
-            for(U i=0;i<5;i++)CHECK(events[i]==image+100+i);
-            CHECK(!events[5]);
+            for(U i=0;i<4;i++)CHECK(events[i]==image+100+i);
+            CHECK(!events[4]);
         }
         if(fail==2)CHECK(events[6]==image+106 && !events[7]);
+        if(!fail || fail==2)CHECK(c5mlDetach(&bans));
         CHECK(c5mlDetach(&bindings) && FreeLibrary(module));
     }
     image[0]=11;

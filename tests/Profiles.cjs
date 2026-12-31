@@ -22,6 +22,21 @@ for(const [name,slot,method,queues,reserve] of [
     ['CivilizationV_Tablet.exe',0x571478,0x274350,0x1496980,null]]){
     const file=path.join(game,name),b=view(file),result=check(b);
     const order=orderCheck(b);
+    const [entry,methodJoin,factory]=order.slice(20,23);
+    assert.deepEqual([entry,methodJoin],{
+        'CivilizationV.exe':[0x5b42a4,0x4e390],
+        'CivilizationV_DX11.exe':[0x5c1a6c,0x37810],
+        'CivilizationV_Tablet.exe':[0x5c3b84,0x379d0]
+    }[name]);
+    const ctorJoin=factory+15+b.readInt32LE(factory+11);
+    const noJoin=order.map((x,i)=>i>=20&&i<23?0:x);
+    for(const pos of [factory,ctorJoin,entry,methodJoin,methodJoin+200])
+        assert.deepEqual(orderCheck(flip(b,pos)),noJoin);
+    const duplicateJoin=Buffer.from(b);
+    b.copy(duplicateJoin,factory+32,factory,factory+15);
+    duplicateJoin.writeInt32LE(ctorJoin-(factory+32+15),factory+32+11);
+    assert.equal(orderCheck(duplicateJoin)[20],0);
+    console.log('PASS',name,'internet join, damaged method, ambiguous factory');
     const turn=order.slice(13,20);
     assert(turn.every(Boolean),name+' turn readiness');
     const noTurn=order.map((x,i)=>i>=13 && i<20?0:x);

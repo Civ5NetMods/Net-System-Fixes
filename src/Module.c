@@ -125,13 +125,43 @@ static int timer(C5MLCall *f){
     return resyncUpdate(queues+(0xc80+index*0x800180)/4,f->args[0]);
 }
 static int assessed,timerEnabled,frameEnabled,expectsFrame,liveBinding,flushEnabled;
+// In the full DX9 configuration the shared ABI has no spare slot. Drive
+// recovery from the existing frame callback on a stable game view. The
+// device-lost path already calls recFrame in runUpdate.
+static int gameFrame(C5MLCall *f){
+    if(GetCurrentThreadId()==recThread && recEnabled && (watch.active || retry.session) &&
+       !bg.inside && f->result && pointerAt(layout.App)==f->self &&
+       recMemory(f->self,0x6f8)){
+        Byte *app=f->self,*state=field(app,0x6f0);
+        if(!field(app,0x6f4) && recMemory(state,4) && field(state,0)==address(layout.GameView)){
+            C5MLCall frame={state,0,{0},0};
+            recFrame(&frame);
+        }
+    }
+    return afterFrame(f);
+}
+static void addJoinHook(C5MLHook *hooks,U *count){
+    if(*count==C5ML_SHARED_LIMIT){
+        U frame=*count,view=*count;
+        for(U i=0;i<*count;i++){
+            if(hooks[i].handle==afterFrame)frame=i;
+            if(hooks[i].handle==recFrame)view=i;
+        }
+        if(frame==*count || view==*count)return;
+        hooks[frame].handle=gameFrame;
+        --(*count);
+        hooks[view]=hooks[*count];
+    }
+    hooks[(*count)++]=(C5MLHook){C5ML_INT_PTR_PTR_WORD,(void **)address(joinPath.slot),
+                                 address(joinPath.method),joinAttempt};
+}
 __declspec(dllexport) unsigned __cdecl C5MLCompatibility(void){
     if(!assessed)return C5ML_COMPAT_UNKNOWN;
     int resync=timerEnabled;
     int missingBackground=(expectsFrame && !frameEnabled) ||
         (frameEnabled && (!lobby.Menu || (liveBinding && !loading.tick)));
     int partial=missingBackground || (liveBinding &&
-        (!recEnabled || !wakeEnabled || !rngEnabled || !orderEnabled || !flushEnabled || !turnEnabled));
+        (!recEnabled || !wakeEnabled || !rngEnabled || !orderEnabled || !flushEnabled || !turnEnabled || !joinEnabled));
     if(resync){
         Byte *core=GetModuleHandleW(L"CvGameCore_Expansion2.dll");
         if(core)resync=resolveCaller(core)!=0;
@@ -203,6 +233,7 @@ static const C5MLHooks *describeHooks(Byte *game,U (*lookup)(U,U)){
             hooks[set.count++]=(C5MLHook){C5ML_VOID_PTR_WORD_WORD,(void **)address(rec.session+0x40),
                                           address(flushPath.direct),flushLocal};
         }
+        if(lookup && joinLayout(&image,&joinPath))addJoinHook(hooks,&set.count);
     }
     if(!set.count)return 0;
     if(resync || background)queues=(U *)(game+(resync?t.queues:layout.queues));
@@ -219,7 +250,7 @@ __declspec(dllexport) const C5MLHooks *C5MLBindHooks(const C5MLHookService *s){
     if(set)reportBinding();
     return set;
 }
-enum { TimerGroup=1, FrameGroup, RecoveryGroup, OrderGroup, FlushGroup, TurnGroup };
+enum { TimerGroup=1, FrameGroup, RecoveryGroup, OrderGroup, FlushGroup, TurnGroup, JoinGroup };
 __declspec(dllexport) const char *C5MLGroupName(unsigned group,int ru){
     switch(group){
     case TimerGroup:return ru?"Обновление таймера":"Timer updates";
@@ -228,6 +259,7 @@ __declspec(dllexport) const char *C5MLGroupName(unsigned group,int ru){
     case OrderGroup:return ru?"Подготовка сетевых шагов":"Network step preparation";
     case FlushGroup:return ru?"Ожидание ответов при ресинке":"Resync reply wait";
     case TurnGroup:return ru?"Повтор готовности в конце хода":"End-turn readiness retry";
+    case JoinGroup:return ru?"Защита от входа при ресинке":"Joins during resync";
     default:return 0;
     }
 }
@@ -238,6 +270,7 @@ static void boundGroups(unsigned groups){
     orderEnabled=recEnabled && rngEnabled && (groups&(1u<<OrderGroup));
     flushEnabled=recEnabled && (groups&(1u<<FlushGroup));
     turnEnabled=orderEnabled && (groups&(1u<<TurnGroup));
+    joinEnabled=recEnabled && (groups&(1u<<JoinGroup));
     if(!timerEnabled && !frameEnabled)queues=0;
     reportBinding();
 }
@@ -250,7 +283,8 @@ static const C5MLHooksV2 *shareHooks(const C5MLHooks *set){
     for(U i=0;i<set->count;i++){
         C5MLHandler h=set->items[i].handle;
         if(h==timer)rules[i]=(C5MLRule){C5ML_FILTER,0,0,TimerGroup};
-        else if(h==afterFrame)rules[i]=(C5MLRule){C5ML_OBSERVE_AFTER,0,0,FrameGroup};
+        else if(h==afterFrame || h==gameFrame)rules[i]=(C5MLRule){C5ML_OBSERVE_AFTER,0,0,FrameGroup};
+        else if(h==joinAttempt)rules[i]=(C5MLRule){C5ML_REPLACE,0,0,JoinGroup};
         else if(h==flushPoll)rules[i]=(C5MLRule){C5ML_OBSERVE_BEFORE,0,0,FlushGroup};
         else if(h==flushLocal)rules[i]=(C5MLRule){C5ML_FILTER,0,0,FlushGroup};
         else if(h==turnMessage || h==turnBroadcast)rules[i]=(C5MLRule){C5ML_OBSERVE_BEFORE,0,0,TurnGroup};
